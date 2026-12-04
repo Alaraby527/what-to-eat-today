@@ -7,9 +7,9 @@
   <meta name="description" content="随机抽一家附近人均 50 元以内的餐厅。">
   <title>今天吃什么？</title>
   <link rel="stylesheet" href="./assets/leaflet.css">
-  <link rel="stylesheet" href="./styles.css?v=return-visits">
+  <link rel="stylesheet" href="./styles.css?v=play-modes">
   <script src="./assets/leaflet.js" defer></script>
-  <script src="./app.js?v=return-visits" type="module"></script>
+  <script src="./app.js?v=play-modes" type="module"></script>
 </head>
 <body>
   <header class="site-header">
@@ -37,6 +37,16 @@
         <h1 id="draw-title" tabindex="-1">今天吃<span>什么？</span></h1>
         <p>每天吃什么，抽一签决定。</p>
       </div>
+
+      <section id="challenge-banner" class="challenge-banner" aria-label="今日挑战">
+        <span class="challenge-icon" aria-hidden="true">🎯</span>
+        <div>
+          <h2 id="challenge-title">今日挑战</h2>
+          <p id="challenge-text"></p>
+        </div>
+        <p id="challenge-status" class="challenge-status"></p>
+        <p id="play-streak" class="play-streak"></p>
+      </section>
 
       <div class="cravings" id="cravings">
         <div class="cravings-heading">
@@ -90,6 +100,14 @@
           <input id="unvisited-only" type="checkbox" role="switch" autocomplete="off">
           <span>只抽待探索</span>
         </label>
+        <label class="filter subsidy-switch">
+          <input id="challenge-only" type="checkbox" role="switch" autocomplete="off">
+          <span>只抽挑战店</span>
+        </label>
+        <label class="filter subsidy-switch">
+          <input id="blind-mode" type="checkbox" role="switch" autocomplete="off">
+          <span>盲盒模式</span>
+        </label>
         <button id="manage-subsidies" class="text-button subsidy-manage" type="button" disabled>管理餐补门店</button>
         <span id="total" class="total" role="status"></span>
       </section>
@@ -98,6 +116,11 @@
         <div class="featured-cover cover-ready" aria-hidden="true"><span class="icon">casino</span></div>
         <div class="featured-body"><h2>正在准备今天的签</h2></div>
       </section>
+      <div class="play-modes" aria-label="多人玩法">
+        <button id="open-duel" class="secondary" type="button" aria-haspopup="dialog" disabled>🏆 淘汰赛</button>
+        <button id="open-vote" class="secondary" type="button" aria-haspopup="dialog" disabled>🗳️ 拼饭投票</button>
+        <button id="open-recap" class="secondary" type="button" aria-haspopup="dialog">📅 月度回顾</button>
+      </div>
       <p id="feedback" class="sr-only" role="status"></p>
       <p id="visit-feedback" class="visit-feedback" role="status"></p>
 
@@ -134,6 +157,10 @@
           <p id="achievement-next"></p>
         </div>
         <ol id="achievement-milestones" class="achievement-milestones" aria-label="称号解锁条件"></ol>
+        <details class="achievement-badges area-collection">
+          <summary>街区收集 <span id="area-count"></span></summary>
+          <ul id="area-list" class="achievement-badge-list" role="list"></ul>
+        </details>
         <details class="achievement-badges">
           <summary>特别徽章 <span id="achievement-badge-count"></span></summary>
           <ul id="achievement-badge-list" class="achievement-badge-list" role="list"></ul>
@@ -286,6 +313,51 @@
         <button class="primary" type="submit" form="menu-form">保存选择</button>
         <span id="menu-directions"></span>
       </div>
+    </footer>
+  </dialog>
+
+  <dialog id="duel-dialog" class="play-dialog" aria-labelledby="duel-title">
+    <header class="catalog-heading">
+      <div>
+        <h2 id="duel-title">淘汰赛</h2>
+        <p id="duel-round"></p>
+      </div>
+      <form method="dialog"><button type="submit" class="secondary">放弃</button></form>
+    </header>
+    <p class="catalog-intro">两家里选更想吃的一家，一直选到冠军。可以把手机递给同事轮流点。</p>
+    <div id="duel-cards" class="duel-cards"></div>
+  </dialog>
+
+  <dialog id="vote-dialog" class="play-dialog" aria-labelledby="vote-title">
+    <header class="catalog-heading">
+      <h2 id="vote-title">拼饭投票</h2>
+      <form method="dialog"><button type="submit" class="secondary">关闭</button></form>
+    </header>
+    <p id="vote-status" class="visit-feedback" role="status"></p>
+    <div id="vote-share" class="vote-share" hidden>
+      <label class="sr-only" for="vote-link">投票链接</label>
+      <input id="vote-link" type="text" readonly>
+      <button id="vote-copy" class="secondary" type="button">复制链接</button>
+      <p id="vote-summary"></p>
+    </div>
+    <ul id="vote-list" class="vote-list" role="list"></ul>
+    <button id="vote-finish" class="primary" type="button" hidden>就吃票数最高的</button>
+  </dialog>
+
+  <dialog id="recap-dialog" class="play-dialog" aria-labelledby="recap-title">
+    <header class="catalog-heading">
+      <h2 id="recap-title">月度回顾</h2>
+      <form method="dialog"><button type="submit" class="secondary">关闭</button></form>
+    </header>
+    <div class="recap-nav">
+      <button id="recap-prev" class="secondary" type="button" aria-label="上个月">‹</button>
+      <strong id="recap-month"></strong>
+      <button id="recap-next" class="secondary" type="button" aria-label="下个月">›</button>
+    </div>
+    <div id="recap-card" class="recap-card"></div>
+    <footer class="review-footer">
+      <p id="recap-status" role="status"></p>
+      <button id="recap-copy" class="primary" type="button">复制文字版</button>
     </footer>
   </dialog>
 

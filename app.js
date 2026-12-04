@@ -1,4 +1,8 @@
 import { createStreetMap, loadStreetMap, restaurantLatLng } from './streetmap.js';
+import {
+  maxDraws, maxVetoes, dayKey, loadDaily, saveDaily, challenges, todaysChallenge,
+  loadCompletedChallenges, saveCompletedChallenge, streakStats, areaProgress, shuffle,
+} from './play.js';
 
 const byId = (id) => document.getElementById(id);
 const budget = byId('budget');
@@ -25,6 +29,19 @@ const addDialog = byId('add-restaurant-dialog');
 const addForm = byId('add-restaurant-form');
 const cravings = byId('cravings');
 const unvisitedOnly = byId('unvisited-only');
+const challengeOnly = byId('challenge-only');
+const duelDialog = byId('duel-dialog');
+const voteDialog = byId('vote-dialog');
+const recapDialog = byId('recap-dialog');
+const blindMode = byId('blind-mode');
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+const stickyResults = new Set(['淘汰赛冠军', '投票结果']);
+const voterStorage = 'food-lottery-voter';
+const votePrefix = 'food-lottery-vote:';
+let duel;
+let voteRoom;
+let voteTimer;
+let recapOffset = 0;
 const foodMap = byId('food-map');
 const mapBoard = byId('map-board');
 const mapMarkers = byId('map-markers');
@@ -58,7 +75,11 @@ const achievementBadges = [
   { id: 'favorites', icon: '💛', title: '回头客清单', count: 5, unit: '家', rule: '给 5 家已点亮门店标上「喜欢」' },
   { id: 'cuisines', icon: '🧭', title: '百味探索家', count: 4, unit: '种', rule: '点亮 4 种不同菜系，按门店资料识别' },
   { id: 'reviews', icon: '📝', title: '美食笔记家', count: 8, unit: '家', rule: '给 8 家已点亮门店同时评口味和喜好' },
+  { id: 'streak', icon: '🔥', title: '工作日不重样', count: 5, unit: '天', rule: '连续 5 个工作日，每天点亮一家不同的店，周末不算也不断' },
+  { id: 'challenges', icon: '🎯', title: '挑战达人', count: 5, unit: '次', rule: '完成 5 次每日挑战' },
+  { id: 'area', icon: '👑', title: '街区制霸', count: 1, unit: '处', rule: '点亮一条街或一个商场里的全部门店（至少 3 家）' },
 ];
+const cuisineNames = ['川菜', '湘菜', '粤菜', '本帮菜', '云南菜', '贵州菜', '西北菜', '日料', '韩餐', '泰餐', '越南菜', '意餐'];
 const cuisinePatterns = [
   /川菜|川味|四川菜|重庆小面/,
   /湘菜|湘味|湖南(?:小饭店|菜|小炒)/,
@@ -207,6 +228,11 @@ const state = {
   mapSelectedId: null,
   mapGroup: null,
   mapLimit: mapPageSize,
+  daily: loadDaily(),
+  challenges: loadCompletedChallenges(),
+  revealed: true,
+  drawing: false,
+  hasServer: false,
 };
 
 function visitId(restaurant) {
@@ -226,7 +252,7 @@ function isReviewOptionSelected(restaurant, button) {
 }
 
 function badgeProgress() {
-  const progress = { spicy: 0, mild: 0, favorites: 0, cuisines: 0, reviews: 0 };
+  const progress = { spicy: 0, mild: 0, favorites: 0, cuisines: 0, reviews: 0, streak: 0, challenges: 0, area: 0 };
   for (const id of state.visits.keys()) {
     const taste = state.reviews.get(reviewKey(id, 'taste'));
     const preference = state.reviews.get(reviewKey(id, 'preference'));
@@ -247,6 +273,9 @@ function badgeProgress() {
     cuisines.add(cuisine);
   }
   progress.cuisines = cuisines.size;
+  progress.streak = streakStats(state.visits).best;
+  progress.challenges = state.challenges.size;
+  progress.area = areaProgress(uniqueLocations(state.catalog), wasVisited).filter((area) => area.lit === area.total).length;
   return progress;
 }
 
@@ -428,12 +457,45 @@ function tasteMatchLabel(restaurant) {
   return matches.length ? '匹配 · ' + matches.join('、') : '';
 }
 
+const challengeContext = {
+  visited: (restaurant) => wasVisited(restaurant),
+  hasSubsidy: (restaurant) => hasSubsidy(restaurant),
+  isSpicy: (restaurant) => Boolean(tasteEvidence(restaurant, [tastePatterns.spicy])[0]),
+  liked: (restaurant) => state.reviews.get(reviewKey(visitId(restaurant), 'preference')) === 'like',
+};
+
+function currentChallenge() {
+  return todaysChallenge(dayKey());
+}
+
+function refreshDaily() {
+  if (state.daily.date !== dayKey()) state.daily = loadDaily();
+}
+
+function uniqueLocations(restaurants) {
+  return [...new Map(restaurants.toReversed().map((restaurant) => [visitId(restaurant), restaurant])).values()].reverse();
+}
+
+function cuisineOf(restaurant) {
+  const text = [restaurant.name.split(/[（(]/, 1)[0], restaurant.dish, restaurant.category].filter(Boolean).join(' ');
+  return cuisineNames[cuisinePatterns.findIndex((pattern) => pattern.test(text))] ?? null;
+}
+
+function selectedRestaurant(matches) {
+  const match = matches.find((restaurant) => restaurant.id === state.selectedId);
+  if (match || !stickyResults.has(state.resultType)) return match;
+  const restaurant = state.catalog.find((item) => item.id === state.selectedId);
+  return restaurant && { ...restaurant, price: restaurantPrice(restaurant) };
+}
+
 function candidates() {
   const patterns = activeTastes();
   return poolRestaurants().filter((restaurant) => restaurant.price <= Number(budget.value)
     && (restaurant.distance == null || restaurant.distance <= state.radius)
     && (!subsidyOnly.checked || hasSubsidy(restaurant))
     && (!unvisitedOnly.checked || !wasVisited(restaurant))
+    && !state.daily.vetoes.includes(restaurant.id)
+    && (!challengeOnly.checked || currentChallenge().eligible(restaurant, challengeContext))
     && (!patterns.length || tasteEvidence(restaurant, patterns).every(Boolean)));
 }
 
@@ -567,8 +629,9 @@ function sourceLinks(restaurant) {
 }
 
 function noCandidatesMessage() {
-  if (activeTastes().length || unvisitedOnly.checked) {
-    return '没有门店同时符合当前条件，试试调整口味、食材、预算或探索状态。';
+  if (state.daily.vetoes.length && poolRestaurants().length === 1) return '唯一的候选今天被否决了，明天再来，或去筛选门店加几家。';
+  if (activeTastes().length || unvisitedOnly.checked || challengeOnly.checked) {
+    return '没有门店同时符合当前条件，试试调整口味、食材、预算、探索状态或挑战开关。';
   }
   if (!subsidyOnly.checked) return '当前抽签池没有符合预算的餐厅，可以筛选门店或调整预算。';
   const hasSubsidizedRestaurants = poolRestaurants().some(hasSubsidy);
@@ -577,38 +640,74 @@ function noCandidatesMessage() {
 }
 
 function renderFeatured(matches) {
-  const restaurant = matches.find((item) => item.id === state.selectedId);
-  const title = restaurant ? escapeHtml(restaurant.name) : '今天吃什么，抽一签';
+  const restaurant = selectedRestaurant(matches);
+  const blind = Boolean(restaurant) && !state.revealed;
+  const remaining = maxDraws - state.daily.draws;
+  const cuisine = restaurant && cuisineOf(restaurant);
+  let title = restaurant ? escapeHtml(restaurant.name) : '今天吃什么，抽一签';
   let description = restaurant
     ? [...new Set([restaurant.dish, restaurant.category, restaurant.address].filter(Boolean))].join(' · ')
     : '抽一家附近餐厅，决定今天吃什么。';
-  if (!matches.length) description = noCandidatesMessage();
-  const label = state.resultType === '抽签结果' && restaurant ? '再抽一签' : '抽一签';
-  const evidence = restaurant && tasteMatchLabel(restaurant);
+  if (blind) {
+    title = '盲盒已抽出';
+    description = cuisine ? `线索：${cuisine}，看看价格和距离再揭晓。` : '线索只有价格和距离，猜猜是哪家。';
+  }
+  if (!matches.length && !restaurant) description = noCandidatesMessage();
+  const fromDraw = restaurant && state.resultType === '抽签结果';
+  let label = fromDraw ? '再抽一签' : '抽一签';
+  if (remaining <= 0) label = '今天的签抽完了';
+  const evidence = restaurant && !blind && tasteMatchLabel(restaurant);
+  const canVeto = fromDraw && state.daily.vetoes.length < maxVetoes && matches.length > 1;
+  const cover = blind
+    ? '<div class="featured-cover cover-blind" aria-hidden="true"><span class="blind-mark">?</span><span>盲盒</span></div>'
+    : dishCover(restaurant);
+  const quota = remaining > 0
+    ? `今天还能抽 ${remaining} 次${state.daily.vetoes.length < maxVetoes ? ' · 有 1 张否决券' : ''}`
+    : '今天的抽签次数用完了。可以在候选里直接选，或玩淘汰赛。';
 
   featured.innerHTML = `
-    ${dishCover(restaurant)}
+    ${cover}
     <div class="featured-body">
-      ${restaurant ? '<span class="result-label">' + icon('casino') + state.resultType + '</span>' : ''}
+      ${restaurant ? '<span class="result-label">' + icon('casino') + escapeHtml(blind ? '盲盒' : state.resultType) + '</span>' : ''}
       <h2>${title}</h2>
       <p class="featured-address">${escapeHtml(description)}</p>
       ${evidence ? '<p class="taste-match">' + escapeHtml(evidence) + '</p>' : ''}
-      ${restaurant ? chosenDishMarkup(restaurant, 'featured-address') : ''}
-      ${restaurant ? restaurantDetails(restaurant, true) : ''}
-      ${restaurant ? sourceLinks(restaurant) : ''}
+      ${restaurant && !blind ? chosenDishMarkup(restaurant, 'featured-address') : ''}
+      ${restaurant ? restaurantDetails(restaurant, !blind) : ''}
+      ${restaurant && !blind ? sourceLinks(restaurant) : ''}
       <div class="featured-actions">
-        <button class="primary" type="button" id="draw" ${matches.length ? '' : 'disabled'}>${icon('shuffle')}${label}</button>
-        ${restaurant ? menuButton(restaurant, 'secondary') : ''}
-        ${restaurant && state.origin ? directionsLink(restaurant) : ''}
-        ${restaurant ? visitedAction(restaurant) : ''}
-        ${restaurant && wasVisited(restaurant) ? repeatVisitButton(restaurant) : ''}
+        ${blind ? '<button class="primary" type="button" data-reveal>揭晓店名</button>' : ''}
+        <button class="${blind ? 'secondary' : 'primary'}" type="button" id="draw" ${matches.length && remaining > 0 ? '' : 'disabled'}>${icon('shuffle')}${label}</button>
+        ${canVeto ? '<button class="secondary veto-action" type="button" data-veto>否决，免费换一家</button>' : ''}
+        ${restaurant && !blind ? menuButton(restaurant, 'secondary') : ''}
+        ${restaurant && !blind && state.origin ? directionsLink(restaurant) : ''}
+        ${restaurant && !blind ? visitedAction(restaurant) : ''}
+        ${restaurant && !blind && wasVisited(restaurant) ? repeatVisitButton(restaurant) : ''}
         ${!matches.length && subsidyOnly.checked && poolRestaurants().length
           ? '<button class="secondary" type="button" data-manage-subsidies>管理餐补门店</button>' : ''}
         ${!matches.length ? '<button class="secondary" type="button" data-open-catalog>筛选门店</button>' : ''}
       </div>
-      ${restaurant && wasVisited(restaurant) ? `<p class="visit-count featured-visit-count">${visitCountLabel(restaurant)}</p>` : ''}
-      ${restaurant ? reviewControls(restaurant) : ''}
+      ${state.origin ? `<p class="draw-quota">${quota}</p>` : ''}
+      ${restaurant && !blind && wasVisited(restaurant) ? `<p class="visit-count featured-visit-count">${visitCountLabel(restaurant)}</p>` : ''}
+      ${restaurant && !blind ? reviewControls(restaurant) : ''}
     </div>`;
+}
+
+function renderPlay(matches) {
+  const challenge = currentChallenge();
+  const done = state.challenges.has(dayKey());
+  const eligible = poolRestaurants().filter((restaurant) => challenge.eligible(restaurant, challengeContext)).length;
+  byId('challenge-title').textContent = `今日挑战 · ${challenge.title}`;
+  byId('challenge-text').textContent = challenge.text;
+  byId('challenge-status').textContent = done ? '✓ 已完成' : `抽签池里有 ${eligible} 家符合`;
+  byId('challenge-banner').classList.toggle('is-done', done);
+  const streak = streakStats(state.visits);
+  byId('play-streak').textContent = streak.current
+    ? `🔥 连续 ${streak.current} 个工作日不重样${streak.today ? '' : ' · 今天点亮一家新店续上'}`
+    : '🔥 点亮一家店，开始连续打卡';
+  byId('open-duel').disabled = matches.length < 2;
+  byId('open-vote').hidden = !state.hasServer;
+  byId('open-vote').disabled = matches.filter((restaurant) => !restaurant.custom).length < 2 && !voteRoom;
 }
 
 function renderList(matches) {
@@ -625,7 +724,7 @@ function renderList(matches) {
   list.innerHTML = visible.map((restaurant) => `
     <article>
       <button class="restaurant-button" type="button" data-id="${escapeHtml(restaurant.id)}"
-        aria-pressed="${restaurant.id === state.selectedId}">
+        aria-pressed="${restaurant.id === state.selectedId && state.revealed}">
         <span class="restaurant-body">
           <span class="restaurant-name">${escapeHtml(restaurant.name)}</span>
           ${restaurant.dish ? '<span class="restaurant-dish">' + escapeHtml(restaurant.dish) + '</span>' : ''}
@@ -646,25 +745,69 @@ function render() {
   byId('open-catalog').disabled = state.catalog.length === 0;
   restaurantSearch.disabled = state.catalog.length === 0;
   byId('reset-cravings').hidden = activeTastes().length === 0;
-  if (!matches.some((restaurant) => restaurant.id === state.selectedId)) state.selectedId = null;
+  refreshDaily();
+  if (!selectedRestaurant(matches)) state.selectedId = null;
   byId('total').innerHTML = '<strong>' + matches.length + '</strong> 家可抽';
   renderFeatured(matches);
+  renderPlay(matches);
   renderList(matches);
   if (!foodMap.hidden) renderMap();
   if (favoritesDialog?.open) renderFavorites();
 }
 
-function draw() {
+function wait(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function spin(matches, blind) {
+  if (reducedMotion.matches || matches.length < 2) return;
+  const heading = featured.querySelector('h2');
+  featured.classList.add('is-spinning');
+  featured.querySelector('#draw')?.setAttribute('disabled', '');
+  for (let step = 0; step < 16; step++) {
+    const pick = matches[Math.floor(Math.random() * matches.length)];
+    if (heading) heading.textContent = blind ? '？'.repeat(2 + (step % 4)) : pick.name;
+    await wait(45 + step * step * 1.1);
+  }
+  featured.classList.remove('is-spinning');
+}
+
+async function draw({ free = false } = {}) {
+  if (state.drawing) return;
+  refreshDaily();
+  if (!free && state.daily.draws >= maxDraws) return;
   const matches = candidates();
   const pool = matches.length > 1 ? matches.filter((restaurant) => restaurant.id !== state.selectedId) : matches;
   const restaurant = pool[Math.floor(Math.random() * pool.length)];
   if (!restaurant) return;
+  state.drawing = true;
+  if (!free) state.daily.draws += 1;
+  state.daily.pick = restaurant.id;
+  saveDaily(state.daily);
+  const blind = blindMode.checked;
+  try {
+    await spin(matches, blind);
+  } finally {
+    state.drawing = false;
+  }
   state.selectedId = restaurant.id;
   state.resultType = '抽签结果';
+  state.revealed = !blind;
   byId('visit-feedback').textContent = '';
   render();
-  feedback.textContent = (matches.length === 1 ? '仅有一家符合条件。' : '') + '抽到了' + restaurant.name;
-  byId('draw').focus({ preventScroll: true });
+  feedback.textContent = (matches.length === 1 ? '仅有一家符合条件。' : '') + (blind ? '抽到一个盲盒' : '抽到了' + restaurant.name);
+  (featured.querySelector('[data-reveal]') ?? byId('draw')).focus({ preventScroll: true });
+}
+
+function veto() {
+  refreshDaily();
+  if (!state.selectedId || state.daily.vetoes.length >= maxVetoes) return;
+  const name = state.catalog.find((item) => item.id === state.selectedId)?.name;
+  state.daily.vetoes.push(state.selectedId);
+  saveDaily(state.daily);
+  draw({ free: true }).then(() => {
+    if (name) byId('visit-feedback').textContent = `已否决 ${name}，今天不会再抽到它`;
+  });
 }
 
 function openSubsidyDialog() {
@@ -689,6 +832,14 @@ document.addEventListener('click', openMenu);
 
 featured.addEventListener('click', (event) => {
   if (event.target.closest('#draw')) draw();
+  if (event.target.closest('[data-veto]')) veto();
+  if (event.target.closest('[data-reveal]')) {
+    state.revealed = true;
+    render();
+    const restaurant = state.catalog.find((item) => item.id === state.selectedId);
+    feedback.textContent = '揭晓：' + (restaurant?.name ?? '');
+    byId('draw').focus({ preventScroll: true });
+  }
   if (event.target.closest('[data-manage-subsidies]')) openSubsidyDialog();
   if (event.target.closest('[data-open-catalog]')) openCatalog();
 });
@@ -724,9 +875,11 @@ byId('reset-cravings').addEventListener('click', () => {
   render();
   cravings.querySelector('input').focus();
 });
-unvisitedOnly.addEventListener('change', () => {
-  if (state.origin) render();
-});
+for (const control of [unvisitedOnly, challengeOnly]) {
+  control.addEventListener('change', () => {
+    if (state.origin) render();
+  });
+}
 
 restaurantSearch.addEventListener('input', () => renderList(candidates()));
 
@@ -735,6 +888,7 @@ list.addEventListener('click', (event) => {
   if (!button) return;
   state.selectedId = button.dataset.id;
   state.resultType = '已选餐厅';
+  state.revealed = true;
   byId('visit-feedback').textContent = '';
   render();
   featured.scrollIntoView({ block: 'nearest' });
@@ -1119,6 +1273,18 @@ function renderAchievements() {
       <p class="badge-status">${unlocked ? '✓ 已解锁' : status}</p>
     </li>`;
   }).join('');
+  const areas = areaProgress(uniqueLocations(state.catalog), wasVisited);
+  const conquered = areas.filter((area) => area.lit === area.total).length;
+  byId('area-count').textContent = `${conquered} / ${areas.length} 已制霸`;
+  byId('area-list').innerHTML = areas.map((area) => {
+    const complete = area.lit === area.total;
+    return `<li class="${complete ? 'is-unlocked' : ''}">
+      <span class="badge-icon" aria-hidden="true">${complete ? '👑' : '📍'}</span>
+      <div><h3>${escapeHtml(area.name)}${complete ? '制霸' : ''}</h3>
+        <progress value="${area.lit}" max="${area.total}" aria-label="${escapeHtml(area.name)}点亮进度"></progress></div>
+      <p class="badge-status">${complete ? '✓ 全部点亮' : `${area.lit} / ${area.total} 家`}</p>
+    </li>`;
+  }).join('');
   panel.hidden = false;
 }
 
@@ -1263,6 +1429,14 @@ document.addEventListener('click', async (event) => {
   }
   if (!saved) message += '（当前浏览器无法保存，此次打开期间有效）';
   const milestone = firstVisit && achievementMilestones.find(({ count }) => count === state.visits.size);
+  const today = dayKey();
+  const challenge = currentChallenge();
+  if (changed && visitAction !== 'undo' && !state.challenges.has(today)
+    && challenge.done(restaurant, { first: firstVisit }, challengeContext)) {
+    state.challenges.set(today, challenge.id);
+    saveCompletedChallenge(today, challenge.id);
+    message += ` · 完成今日挑战「${challenge.title}」`;
+  }
   const unlocked = awardBadges();
   if (milestone) unlocked.unshift(milestone.title);
   const achievement = unlocked.length ? `解锁「${unlocked.join('」「')}」` : '';
@@ -1373,7 +1547,10 @@ async function loadRestaurants() {
   byId('map-retry').hidden = true;
   if (!state.origin) byId('map-unvisited').textContent = '正在加载门店';
   try {
-    const response = await fetch(new URL('./nearby.json', import.meta.url));
+    // The Node server provides /api/nearby; the static GitHub Pages build ships nearby.json instead.
+    let response = await fetch(new URL('./api/nearby', location.href)).catch(() => null);
+    state.hasServer = Boolean(response?.ok);
+    if (!state.hasServer) response = await fetch(new URL('./nearby.json', import.meta.url));
     if (!response.ok) throw new Error('Restaurant list unavailable');
     const { origin, radius, source, restaurants, catalog, message, subsidyCheckedOn } = await response.json();
     Object.assign(state, { origin, radius, catalog: catalog || restaurants, subsidyCheckedOn });
@@ -1391,6 +1568,7 @@ async function loadRestaurants() {
       : '门店来自 Apple 地图 · 公开人均参考价来自百度地图 · 距离为直线距离';
     byId('source-note').textContent = [message, note, '晚餐餐补来自 iWork 消费地图', '步行路线由 Apple 地图提供'].filter(Boolean).join(' · ');
     render();
+    openVoteFromHash();
   } catch {
     featured.querySelector('h2').textContent = '候选餐厅加载失败';
     const retry = document.createElement('button');
@@ -1413,3 +1591,299 @@ async function loadRestaurants() {
 
 byId('map-retry').addEventListener('click', loadRestaurants);
 loadRestaurants();
+
+// Knockout: pick winners pair by pair until one restaurant remains.
+function startDuel() {
+  const matches = candidates();
+  if (matches.length < 2) return;
+  const size = Math.min(8, 2 ** Math.floor(Math.log2(matches.length)));
+  duel = { round: shuffle(matches).slice(0, size), winners: [], index: 0 };
+  renderDuel();
+  duelDialog.showModal();
+}
+
+function roundName(size) {
+  return { 2: '决赛', 4: '半决赛', 8: '八强赛' }[size] ?? `${size} 强`;
+}
+
+function duelCard(restaurant, side) {
+  return `<button class="duel-card" type="button" data-duel-pick="${side}">
+    ${restaurantThumbnail(restaurant)}
+    <span class="duel-name">${escapeHtml(restaurant.name)}</span>
+    <span class="duel-meta">${escapeHtml([restaurant.dish, '人均 ¥' + restaurant.price,
+      restaurant.distance != null ? distanceLabel(restaurant.distance) : ''].filter(Boolean).join(' · '))}</span>
+    ${wasVisited(restaurant) ? '<span class="visit-label is-lit">已点亮</span>' : ''}
+  </button>`;
+}
+
+function renderDuel() {
+  const { round, index } = duel;
+  const matchCount = round.length / 2;
+  byId('duel-round').textContent = `${roundName(round.length)} · 第 ${index / 2 + 1} / ${matchCount} 场`;
+  byId('duel-cards').innerHTML = duelCard(round[index], 0) + '<span class="duel-vs" aria-hidden="true">VS</span>' + duelCard(round[index + 1], 1);
+  byId('duel-cards').querySelector('button').focus();
+}
+
+byId('duel-cards').addEventListener('click', (event) => {
+  const button = event.target.closest('[data-duel-pick]');
+  if (!button || !duel) return;
+  duel.winners.push(duel.round[duel.index + Number(button.dataset.duelPick)]);
+  duel.index += 2;
+  if (duel.index < duel.round.length) return renderDuel();
+  if (duel.winners.length > 1) {
+    duel = { round: duel.winners, winners: [], index: 0 };
+    return renderDuel();
+  }
+  const [champion] = duel.winners;
+  duel = null;
+  duelDialog.close();
+  state.selectedId = champion.id;
+  state.resultType = '淘汰赛冠军';
+  state.revealed = true;
+  byId('visit-feedback').textContent = '';
+  render();
+  feedback.textContent = '淘汰赛冠军是' + champion.name;
+  featured.scrollIntoView({ block: 'nearest' });
+  byId('draw').focus({ preventScroll: true });
+});
+byId('open-duel').addEventListener('click', startDuel);
+
+// Group vote rooms live on the local server, so they work for anyone who can reach it.
+function voterId() {
+  try {
+    let id = localStorage.getItem(voterStorage);
+    if (!id) localStorage.setItem(voterStorage, id = crypto.randomUUID());
+    return id;
+  } catch {
+    return (voterId.memory ??= crypto.randomUUID());
+  }
+}
+
+function myVotes(roomId) {
+  try {
+    return JSON.parse(localStorage.getItem(votePrefix + roomId)) ?? [];
+  } catch {
+    return [];
+  }
+}
+
+async function roomRequest(path, body) {
+  const response = await fetch(new URL('.' + path, location.href), body ? {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+  } : undefined);
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.error || '投票服务暂时不可用。');
+  return data;
+}
+
+function voteLink(id) {
+  return `${location.origin}${location.pathname}#vote=${id}`;
+}
+
+function renderVote(message = '') {
+  const room = voteRoom;
+  const status = byId('vote-status');
+  status.textContent = message;
+  if (!room) {
+    byId('vote-share').hidden = true;
+    byId('vote-list').innerHTML = '';
+    byId('vote-finish').hidden = true;
+    return;
+  }
+  const picks = new Set(myVotes(room.id));
+  const top = Math.max(0, ...room.candidates.map((candidate) => room.votes[candidate.id] ?? 0));
+  byId('vote-share').hidden = false;
+  byId('vote-link').value = voteLink(room.id);
+  byId('vote-summary').textContent = `${room.voters} 人已投 · 每人最多选 3 家 · 房间 12 小时后失效`;
+  byId('vote-list').innerHTML = room.candidates.map((candidate) => {
+    const votes = room.votes[candidate.id] ?? 0;
+    return `<li><label class="vote-choice${votes && votes === top ? ' is-leading' : ''}">
+      <input type="checkbox" value="${escapeHtml(candidate.id)}" ${picks.has(candidate.id) ? 'checked' : ''}>
+      <span class="vote-name">${escapeHtml(candidate.name)}</span>
+      <span class="vote-meta">${escapeHtml([candidate.dish, '人均 ¥' + candidate.price].filter(Boolean).join(' · '))}</span>
+      <strong class="vote-count">${votes} 票</strong>
+      <span class="vote-bar" style="--share:${room.voters ? votes / room.voters : 0}" aria-hidden="true"></span>
+    </label></li>`;
+  }).join('');
+  byId('vote-finish').hidden = top === 0;
+}
+
+async function refreshVote() {
+  if (!voteRoom || !voteDialog.open) return;
+  try {
+    voteRoom = await roomRequest(`/api/rooms/${encodeURIComponent(voteRoom.id)}`);
+    if (!voteDialog.contains(document.activeElement) || !document.activeElement.matches('#vote-list input')) renderVote();
+  } catch (error) {
+    byId('vote-status').textContent = error.message;
+  }
+}
+
+async function openVote(roomId) {
+  voteRoom = null;
+  renderVote(roomId ? '正在进入投票房间…' : '正在创建投票房间…');
+  if (!voteDialog.open) voteDialog.showModal();
+  try {
+    if (roomId) {
+      voteRoom = await roomRequest(`/api/rooms/${encodeURIComponent(roomId)}`);
+    } else {
+      const ids = shuffle(candidates().filter((restaurant) => !restaurant.custom)).slice(0, 6).map((restaurant) => restaurant.id);
+      voteRoom = await roomRequest('/api/rooms', { ids });
+      history.replaceState(null, '', '#vote=' + voteRoom.id);
+    }
+    renderVote(roomId ? '勾选想吃的店，选完自动保存。' : '把链接发给同事，大家同时勾选。');
+  } catch (error) {
+    renderVote(error.message + (location.protocol === 'file:' ? '' : ' 投票需要用 node server.mjs 启动的服务。'));
+  }
+  clearInterval(voteTimer);
+  voteTimer = setInterval(refreshVote, 4000);
+}
+
+byId('open-vote').addEventListener('click', () => openVote());
+byId('vote-list').addEventListener('change', async (event) => {
+  const input = event.target;
+  const picks = [...byId('vote-list').querySelectorAll('input:checked')].map((box) => box.value);
+  if (picks.length > 3) {
+    input.checked = false;
+    byId('vote-status').textContent = '最多选 3 家。';
+    return;
+  }
+  try {
+    voteRoom = await roomRequest(`/api/rooms/${encodeURIComponent(voteRoom.id)}/vote`, { voter: voterId(), picks });
+    try {
+      localStorage.setItem(votePrefix + voteRoom.id, JSON.stringify(picks));
+    } catch {
+      // The server still keeps the vote.
+    }
+    renderVote(picks.length ? `已投 ${picks.length} 家` : '已撤回投票');
+    byId('vote-list').querySelector(`input[value="${CSS.escape(input.value)}"]`)?.focus();
+  } catch (error) {
+    input.checked = !input.checked;
+    byId('vote-status').textContent = error.message;
+  }
+});
+byId('vote-copy').addEventListener('click', async () => {
+  try {
+    await navigator.clipboard.writeText(byId('vote-link').value);
+    byId('vote-status').textContent = '链接已复制';
+  } catch {
+    byId('vote-link').select();
+    byId('vote-status').textContent = '请手动复制链接';
+  }
+});
+byId('vote-finish').addEventListener('click', () => {
+  const top = Math.max(...voteRoom.candidates.map((candidate) => voteRoom.votes[candidate.id] ?? 0));
+  const leaders = voteRoom.candidates.filter((candidate) => (voteRoom.votes[candidate.id] ?? 0) === top);
+  const winner = leaders[Math.floor(Math.random() * leaders.length)];
+  voteDialog.close();
+  state.selectedId = winner.id;
+  state.resultType = '投票结果';
+  state.revealed = true;
+  render();
+  feedback.textContent = `票数最高的是${winner.name}` + (leaders.length > 1 ? '（平票随机）' : '');
+  byId('visit-feedback').textContent = leaders.length > 1 ? `${leaders.length} 家平票，随机选了 ${winner.name}` : '';
+});
+voteDialog.addEventListener('close', () => {
+  clearInterval(voteTimer);
+  if (location.hash.startsWith('#vote=')) history.replaceState(null, '', location.pathname);
+});
+
+// Monthly recap built from local visit history.
+function recapData(offset) {
+  const start = new Date();
+  start.setDate(1);
+  start.setHours(0, 0, 0, 0);
+  start.setMonth(start.getMonth() + offset);
+  const end = new Date(start);
+  end.setMonth(end.getMonth() + 1);
+  const stores = new Map(uniqueLocations(state.catalog).map((restaurant) => [visitId(restaurant), restaurant]));
+  const visits = [];
+  for (const [id, history] of state.visits) {
+    history.forEach((time, index) => {
+      if (time >= start && time < end) visits.push({ id, time, first: index === 0, restaurant: stores.get(id) });
+    });
+  }
+  const counts = new Map();
+  const cuisines = new Map();
+  for (const visit of visits) {
+    counts.set(visit.id, (counts.get(visit.id) ?? 0) + 1);
+    const cuisine = visit.restaurant && cuisineOf(visit.restaurant);
+    if (cuisine) cuisines.set(cuisine, (cuisines.get(cuisine) ?? 0) + 1);
+  }
+  const known = visits.filter((visit) => visit.restaurant);
+  const top = [...counts].sort((a, b) => b[1] - a[1])[0];
+  const farthest = known.filter((visit) => visit.restaurant.distance != null)
+    .sort((a, b) => b.restaurant.distance - a.restaurant.distance)[0]?.restaurant;
+  const challengeCount = [...state.challenges.keys()].filter((date) => {
+    const time = new Date(date + 'T12:00').getTime();
+    return time >= start && time < end;
+  }).length;
+  return {
+    label: `${start.getFullYear()} 年 ${start.getMonth() + 1} 月`,
+    meals: visits.length,
+    stores: counts.size,
+    newStores: visits.filter((visit) => visit.first).length,
+    cuisine: [...cuisines].sort((a, b) => b[1] - a[1])[0]?.[0],
+    top: top && top[1] > 1 ? { name: stores.get(top[0])?.name ?? '一家店', count: top[1] } : null,
+    farthest,
+    subsidy: known.filter((visit) => hasSubsidy(visit.restaurant)).length,
+    spend: Math.round(known.reduce((sum, visit) => sum + (restaurantPrice(visit.restaurant) || 0), 0)),
+    challenges: challengeCount,
+    isCurrent: offset === 0,
+  };
+}
+
+function recapLines(data) {
+  return [
+    ['吃了', `${data.meals} 顿`],
+    ['去过', `${data.stores} 家店`],
+    ['新点亮', `${data.newStores} 家`],
+    ['最常吃', data.cuisine ?? '—'],
+    ['回头最多', data.top ? `${data.top.name} · ${data.top.count} 次` : '—'],
+    ['最远去了', data.farthest ? `${data.farthest.name} · ${distanceLabel(data.farthest.distance)}` : '—'],
+    ['用餐补', `${data.subsidy} 次`],
+    ['人均估算合计', data.spend ? `¥${data.spend}` : '—'],
+    ['完成挑战', `${data.challenges} 次`],
+  ];
+}
+
+function renderRecap() {
+  const data = recapData(recapOffset);
+  byId('recap-month').textContent = data.label;
+  byId('recap-next').disabled = recapOffset >= 0;
+  byId('recap-card').innerHTML = data.meals ? `
+    <p class="recap-headline">${data.isCurrent ? '这个月到目前为止' : '这个月'}，你在五角场吃了 <strong>${data.meals}</strong> 顿</p>
+    <dl class="recap-stats">${recapLines(data).slice(1).map(([term, value]) =>
+      `<div><dt>${term}</dt><dd>${escapeHtml(value)}</dd></div>`).join('')}</dl>`
+    : '<p class="list-message">这个月还没有点亮记录。吃过后点「吃过了，点亮」，这里会自动统计。</p>';
+  byId('recap-copy').disabled = !data.meals;
+  byId('recap-status').textContent = '';
+}
+
+byId('open-recap').addEventListener('click', () => {
+  recapOffset = 0;
+  renderRecap();
+  recapDialog.showModal();
+});
+for (const [id, step] of [['recap-prev', -1], ['recap-next', 1]]) {
+  byId(id).addEventListener('click', () => {
+    recapOffset = Math.min(0, recapOffset + step);
+    renderRecap();
+  });
+}
+byId('recap-copy').addEventListener('click', async () => {
+  const data = recapData(recapOffset);
+  const text = [`今天吃什么 · ${data.label}回顾`, ...recapLines(data).map(([term, value]) => `${term}：${value}`)].join('\n');
+  try {
+    await navigator.clipboard.writeText(text);
+    byId('recap-status').textContent = '已复制，可以直接发给同事';
+  } catch {
+    byId('recap-status').textContent = '浏览器不允许复制';
+  }
+});
+
+function openVoteFromHash() {
+  if (!state.hasServer) return;
+  const match = location.hash.match(/^#vote=([a-z0-9]{6,12})$/);
+  if (match && voteRoom?.id !== match[1]) openVote(match[1]);
+}
+window.addEventListener('hashchange', openVoteFromHash);
