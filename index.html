@@ -7,9 +7,10 @@
   <meta name="description" content="随机抽一家附近人均 50 元以内的餐厅。">
   <title>今天吃什么？</title>
   <link rel="stylesheet" href="./assets/leaflet.css">
-  <link rel="stylesheet" href="./styles.css?v=play-modes">
+  <link rel="stylesheet" href="./styles.css?v=poi-picker">
+  <script src="./poi.js?v=poi-picker" defer></script>
   <script src="./assets/leaflet.js" defer></script>
-  <script src="./app.js?v=play-modes" type="module"></script>
+  <script src="./app.js?v=poi-picker" type="module"></script>
 </head>
 <body>
   <header class="site-header">
@@ -275,7 +276,7 @@
   <dialog id="add-restaurant-dialog" aria-labelledby="add-restaurant-title">
     <form id="add-restaurant-form" class="add-restaurant-form">
       <h2 id="add-restaurant-title">新增门店</h2>
-      <p>填写创智天地 10 号楼周边 1.5 公里内的门店。</p>
+      <p>先搜店名，地址和图片会自动带出来；搜不到再手填。</p>
       <label>门店名称 <input name="name" type="text" maxlength="80" required autofocus></label>
       <label>地址 <input name="address" type="text" maxlength="120" placeholder="街道、门牌号或商场楼层" required></label>
       <label>人均消费（元） <input name="price" type="number" min="0.01" max="50" step="0.01" inputmode="decimal" placeholder="最高 ¥50" required></label>
