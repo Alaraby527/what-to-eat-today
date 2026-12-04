@@ -40,6 +40,14 @@
     }
   }
 
+  function normName(value) {
+    return String(value || '')
+      .replace(/[（(]/g, '（')
+      .replace(/[）)]/g, '）')
+      .replace(/\s+/g, '')
+      .toLowerCase();
+  }
+
   function apiKey() {
     return (localStorage.getItem(KEY_STORE) || AMAP_KEY || '').trim();
   }
@@ -48,7 +56,9 @@
 
   const nativeFetch = window.fetch.bind(window);
   window.fetch = function patchedFetch(input, init) {
-    const url = typeof input === 'string' ? input : (input && input.url) || '';
+    const url = typeof input === 'string' ? input
+      : input instanceof URL ? input.href
+      : (input && input.url) || '';
     const request = nativeFetch(input, init);
     if (!/nearby\.json/.test(url)) return request;
     return request.then(async (response) => {
@@ -56,8 +66,10 @@
       if (!custom.length) return response;
       const data = await response.clone().json();
       const rest = Array.isArray(data.catalog) ? data.catalog : [];
-      const seen = new Set(rest.map((item) => item.id));
-      const merged = custom.filter((item) => !seen.has(item.id)).concat(rest);
+      const seen = new Set(custom.map((item) => item.id));
+      const mine = new Set(custom.map((item) => normName(item.name)));
+      // 自己加过的店排在前面，同名门店以自己填的价格和图片为准
+      const merged = custom.concat(rest.filter((item) => !seen.has(item.id) && !mine.has(normName(item.name))));
       return new Response(JSON.stringify({ ...data, catalog: merged }), {
         status: 200,
         headers: { 'Content-Type': 'application/json' },
@@ -418,7 +430,7 @@
     }
 
     dialog.close();
-    location.reload();
+    window.location.reload();
   }
 
   document.addEventListener('submit', (event) => {
