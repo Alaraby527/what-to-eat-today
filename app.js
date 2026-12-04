@@ -41,8 +41,36 @@ let reviewRestaurant;
 let reviewReturnFocus;
 const visitPrefix = 'food-lottery-visit:';
 const reviewPrefix = 'food-lottery-review:';
+const badgePrefix = 'food-lottery-badge:';
 const mapPageSize = 6;
 const visitDate = new Intl.DateTimeFormat('zh-CN', { dateStyle: 'medium' });
+const achievementMilestones = [
+  { count: 1, title: '初来乍到' },
+  { count: 5, title: '探店达人' },
+  { count: 15, title: '老吃家' },
+  { count: 30, title: '老饕' },
+];
+const achievementBadges = [
+  { id: 'spicy', icon: '🌶️', title: '吃辣专家', count: 5, unit: '家', rule: '至少 5 家已点亮门店评过口味，口味评价全是「辣」' },
+  { id: 'mild', icon: '🍵', title: '清淡派', count: 5, unit: '家', rule: '给 5 家已点亮门店标上「清淡」' },
+  { id: 'favorites', icon: '💛', title: '回头客清单', count: 5, unit: '家', rule: '给 5 家已点亮门店标上「喜欢」' },
+  { id: 'cuisines', icon: '🧭', title: '百味探索家', count: 4, unit: '种', rule: '点亮 4 种不同菜系，按门店资料识别' },
+  { id: 'reviews', icon: '📝', title: '美食笔记家', count: 8, unit: '家', rule: '给 8 家已点亮门店同时评口味和喜好' },
+];
+const cuisinePatterns = [
+  /川菜|川味|四川菜|重庆小面/,
+  /湘菜|湘味|湖南(?:小饭店|菜|小炒)/,
+  /粤菜|粤味|广式|港式|潮汕/,
+  /本帮|沪菜|上海菜/,
+  /云南(?:菜|米线|小锅|铜锅|生烫)|滇菜/,
+  /贵州(?:菜|酸汤)|黔菜/,
+  /西北菜|新疆菜|兰州(?:牛肉面|拉面)|陕西(?:菜|手工面)/,
+  /日料|日式|日本料理/,
+  /韩餐|韩式|韩国料理/,
+  /泰餐|泰式|泰国料理/,
+  /越南菜|越式|越南(?:河粉|料理)/,
+  /意大利菜|意大利料理|意式/,
+];
 const tastePatterns = {
   spicy: /(?<![不无免])辣|椒麻|花椒|藤椒|泡椒|剁椒|小米椒|冒菜|重庆小面|川菜|川味|湘菜/,
   sour: /酸汤|酸菜|酸辣|醋溜|柠檬|泡椒/,
@@ -81,6 +109,14 @@ function loadReviews() {
     // Reviews can still be recorded for this session.
   }
   return reviews;
+}
+
+function loadBadges() {
+  try {
+    return new Set(achievementBadges.filter(({ id }) => localStorage.getItem(badgePrefix + id) === '1').map(({ id }) => id));
+  } catch {
+    return new Set();
+  }
 }
 
 function loadDishes() {
@@ -155,6 +191,7 @@ const state = {
   chosenDishes: loadDishes(),
   visits: loadVisits(),
   reviews: loadReviews(),
+  badges: loadBadges(),
   mapSelectedId: null,
   mapGroup: null,
   mapLimit: mapPageSize,
@@ -168,12 +205,54 @@ function wasVisited(restaurant) {
   return state.visits.has(visitId(restaurant));
 }
 
-function reviewKey(restaurant, field) {
-  return `${reviewPrefix}${field}:${visitId(restaurant)}`;
+function reviewKey(id, field) {
+  return `${reviewPrefix}${field}:${id}`;
 }
 
 function isReviewOptionSelected(restaurant, button) {
-  return state.reviews.get(reviewKey(restaurant, button.dataset.reviewField)) === button.dataset.value;
+  return state.reviews.get(reviewKey(visitId(restaurant), button.dataset.reviewField)) === button.dataset.value;
+}
+
+function badgeProgress() {
+  const progress = { spicy: 0, mild: 0, favorites: 0, cuisines: 0, reviews: 0 };
+  for (const id of state.visits.keys()) {
+    const taste = state.reviews.get(reviewKey(id, 'taste'));
+    const preference = state.reviews.get(reviewKey(id, 'preference'));
+    if (taste === 'spicy') progress.spicy += 1;
+    if (taste === 'mild') progress.mild += 1;
+    if (preference === 'like') progress.favorites += 1;
+    if (taste && preference) progress.reviews += 1;
+  }
+  const cuisines = new Set();
+  const countedStores = new Set();
+  for (const restaurant of state.catalog) {
+    const id = visitId(restaurant);
+    if (!state.visits.has(id) || countedStores.has(id)) continue;
+    const text = [restaurant.name.split(/[（(]/, 1)[0], restaurant.dish, restaurant.category].filter(Boolean).join(' ');
+    const cuisine = cuisinePatterns.findIndex((pattern) => pattern.test(text));
+    if (cuisine < 0) continue;
+    countedStores.add(id);
+    cuisines.add(cuisine);
+  }
+  progress.cuisines = cuisines.size;
+  return progress;
+}
+
+function awardBadges() {
+  const progress = badgeProgress();
+  const earned = [];
+  for (const badge of achievementBadges) {
+    if (state.badges.has(badge.id) || progress[badge.id] < badge.count) continue;
+    if (badge.id === 'spicy' && progress.mild > 0) continue;
+    state.badges.add(badge.id);
+    earned.push(badge.title);
+    try {
+      localStorage.setItem(badgePrefix + badge.id, '1');
+    } catch {
+      // Keep the badge in this session when storage is unavailable.
+    }
+  }
+  return earned;
 }
 
 function reviewControls(restaurant) {
@@ -191,10 +270,15 @@ function syncReviewOptions() {
   }
 }
 
-function openReview(restaurant, getReturnFocus, optional = false) {
+function openReview(restaurant, getReturnFocus, { optional = false, achievement } = {}) {
   reviewRestaurant = restaurant;
   reviewReturnFocus = getReturnFocus;
   byId('review-restaurant').textContent = restaurant.name;
+  const achievementNote = byId('review-achievement');
+  if (achievementNote) {
+    achievementNote.hidden = !achievement;
+    achievementNote.textContent = achievement ?? '';
+  }
   byId('review-status').textContent = '';
   byId('review-close').textContent = optional ? '稍后再评' : '完成';
   syncReviewOptions();
@@ -204,7 +288,8 @@ function openReview(restaurant, getReturnFocus, optional = false) {
 reviewDialog.addEventListener('click', (event) => {
   const button = event.target.closest('[data-review-field]');
   if (!button) return;
-  const key = reviewKey(reviewRestaurant, button.dataset.reviewField);
+  const field = button.dataset.reviewField;
+  const key = reviewKey(visitId(reviewRestaurant), field);
   const remove = isReviewOptionSelected(reviewRestaurant, button);
   if (remove) state.reviews.delete(key);
   else state.reviews.set(key, button.dataset.value);
@@ -215,6 +300,8 @@ reviewDialog.addEventListener('click', (event) => {
   } catch {
     message = '仅在此次打开期间有效';
   }
+  const earned = awardBadges();
+  if (earned.length) message += ` · 解锁「${earned.join('」「')}」`;
   syncReviewOptions();
   byId('review-status').textContent = message;
   byId('review-close').textContent = '完成';
@@ -942,6 +1029,39 @@ function renderMapDetail(restaurant) {
     ${reviewControls(restaurant)}`;
 }
 
+function renderAchievements() {
+  const panel = byId('map-achievements');
+  if (!panel) return;
+  const count = state.visits.size;
+  const current = achievementMilestones.findLast((milestone) => milestone.count <= count);
+  const next = achievementMilestones.find((milestone) => milestone.count > count);
+  byId('achievement-title').textContent = current ? `称号 · ${current.title}` : '点亮成就';
+  byId('achievement-next').textContent = next
+    ? `再点亮 ${next.count - count} 家，解锁「${next.title}」`
+    : `已点亮 ${count} 家，称号全部解锁`;
+  byId('achievement-milestones').innerHTML = achievementMilestones.map((milestone) => {
+    const unlocked = milestone.count <= count;
+    return `<li class="${unlocked ? 'is-unlocked' : ''}" ${milestone === current ? 'aria-current="step"' : ''}>
+      <span class="achievement-marker" aria-hidden="true">${unlocked ? '✓' : '◇'}</span>
+      <span class="achievement-name">${milestone.title}</span>
+      <span class="achievement-count"><span class="sr-only">${unlocked ? '已解锁，点亮' : '待解锁，需点亮'}</span>${milestone.count} 家</span>
+    </li>`;
+  }).join('');
+  const progress = badgeProgress();
+  byId('achievement-badge-count').textContent = `${state.badges.size} / ${achievementBadges.length} 已解锁`;
+  byId('achievement-badge-list').innerHTML = achievementBadges.map((badge) => {
+    const unlocked = state.badges.has(badge.id);
+    let status = `${progress[badge.id]} / ${badge.count} ${badge.unit}`;
+    if (badge.id === 'spicy' && progress.mild) status = `${progress.spicy} 家辣 · ${progress.mild} 家清淡`;
+    return `<li class="${unlocked ? 'is-unlocked' : ''}">
+      <span class="badge-icon" aria-hidden="true">${badge.icon}</span>
+      <div><h3>${badge.title}</h3><p>${badge.rule}</p></div>
+      <p class="badge-status">${unlocked ? '✓ 已解锁' : status}</p>
+    </li>`;
+  }).join('');
+  panel.hidden = false;
+}
+
 function renderMap() {
   if (!streetMap) openStreetMap();
   const scope = mapScope.value === 'pool' ? poolRestaurants() : state.catalog;
@@ -952,6 +1072,7 @@ function renderMap() {
   progress.value = lit;
   byId('map-progress-count').textContent = lit + ' / ' + locations.length;
   byId('map-unvisited').textContent = `${locations.length - lit} 家待探索`;
+  renderAchievements();
   const status = mapFilter.value;
   const matches = matchingRestaurants(locations, mapSearch.value)
     .filter((restaurant) => status === 'all' || wasVisited(restaurant) === (status === 'visited'));
@@ -1038,19 +1159,24 @@ document.addEventListener('click', (event) => {
   if (time) state.visits.set(id, time);
   else state.visits.delete(id);
   let message = time ? `点亮了 ${restaurant.name}` : `已撤销 ${restaurant.name} 的点亮记录`;
+  const milestone = time && achievementMilestones.find(({ count }) => count === state.visits.size);
   try {
     if (time) localStorage.setItem(visitPrefix + id, String(time));
     else localStorage.removeItem(visitPrefix + id);
   } catch {
     message += '（当前浏览器无法保存，此次打开期间有效）';
   }
+  const unlocked = awardBadges();
+  if (milestone) unlocked.unshift(milestone.title);
+  const achievement = unlocked.length ? `解锁「${unlocked.join('」「')}」` : '';
+  if (achievement) message += ` · ${achievement}`;
   byId(foodMap.hidden ? 'visit-feedback' : 'map-feedback').textContent = message;
   render();
   const nextFocus = () => foodMap.hidden
     ? featured.querySelector('[data-map-show], [data-visit]') ?? unvisitedOnly
     : mapDetail.querySelector('[data-visit]') ?? byId('map-list-title');
   if (time && !reviewOptions.some((option) => isReviewOptionSelected(restaurant, option))) {
-    openReview(restaurant, nextFocus, true);
+    openReview(restaurant, nextFocus, { optional: true, achievement });
   } else {
     nextFocus().focus({ preventScroll: true });
   }
@@ -1060,12 +1186,17 @@ window.addEventListener('storage', (event) => {
   if (event.storageArea !== localStorage) return;
   const visitsChanged = !event.key || event.key.startsWith(visitPrefix);
   const reviewsChanged = !event.key || event.key.startsWith(reviewPrefix);
+  const badgesChanged = !event.key || event.key.startsWith(badgePrefix);
   if (visitsChanged) state.visits = loadVisits();
   if (reviewsChanged) {
     state.reviews = loadReviews();
     if (reviewDialog.open) syncReviewOptions();
   }
-  if (state.origin && (visitsChanged || reviewsChanged)) render();
+  if (badgesChanged) state.badges = loadBadges();
+  if (state.origin && (visitsChanged || reviewsChanged || badgesChanged)) {
+    if (visitsChanged || reviewsChanged) awardBadges();
+    render();
+  }
 });
 
 mapMarkers.addEventListener('click', (event) => {
@@ -1138,6 +1269,7 @@ async function loadRestaurants() {
       ].sort((a, b) => (a.distance ?? Infinity) - (b.distance ?? Infinity));
     }
     state.catalog = [...state.customRestaurants.toReversed().map(customRestaurant), ...state.catalog];
+    awardBadges();
     const note = source === 'amap'
       ? '门店来自 Apple 地图和高德地图 · 距离为直线距离'
       : '门店来自 Apple 地图 · 公开人均参考价来自百度地图 · 距离为直线距离';

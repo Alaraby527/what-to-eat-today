@@ -7,9 +7,9 @@
   <meta name="description" content="随机抽一家附近人均 50 元以内的餐厅。">
   <title>今天吃什么？</title>
   <link rel="stylesheet" href="./assets/leaflet.css">
-  <link rel="stylesheet" href="./styles.css">
+  <link rel="stylesheet" href="./styles.css?v=achievements">
   <script src="./assets/leaflet.js" defer></script>
-  <script src="./app.js" type="module"></script>
+  <script src="./app.js?v=achievements" type="module"></script>
 </head>
 <body>
   <header class="site-header">
@@ -128,6 +128,17 @@
           <button id="map-retry" class="text-button" type="button" hidden>重试</button>
         </div>
       </div>
+      <section id="map-achievements" class="map-achievements" aria-label="点亮成就" hidden>
+        <div class="achievement-heading">
+          <h2 id="achievement-title"></h2>
+          <p id="achievement-next"></p>
+        </div>
+        <ol id="achievement-milestones" class="achievement-milestones" aria-label="称号解锁条件"></ol>
+        <details class="achievement-badges">
+          <summary>特别徽章 <span id="achievement-badge-count"></span></summary>
+          <ul id="achievement-badge-list" class="achievement-badge-list" role="list"></ul>
+        </details>
+      </section>
       <div class="map-toolbar" id="map-toolbar">
         <label class="browse-search">
           <span class="icon" aria-hidden="true">search</span>
@@ -178,9 +189,10 @@
 
   <footer class="frame footer"><span class="icon" aria-hidden="true">restaurant_menu</span><span id="source-note"></span></footer>
 
-  <dialog id="review-dialog" aria-labelledby="review-title" aria-describedby="review-restaurant">
+  <dialog id="review-dialog" aria-labelledby="review-title" aria-describedby="review-restaurant review-achievement">
     <h2 id="review-title" tabindex="-1" autofocus>这家吃得怎么样？</h2>
     <p id="review-restaurant"></p>
+    <p id="review-achievement" class="review-achievement" hidden></p>
     <fieldset class="review-field">
       <legend>口味怎么样？</legend>
       <button type="button" data-review-field="taste" data-value="spicy" aria-pressed="false">辣</button>

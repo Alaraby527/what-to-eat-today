@@ -427,6 +427,15 @@ h1, h2, h3, p { margin: 0; }
 #review-dialog::backdrop { background: #100c17a8; }
 #review-title { font-size: 21px; }
 #review-restaurant { margin-top: 5px; color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+.review-achievement {
+  margin-top: 12px;
+  padding: 8px 10px;
+  border: 1px solid #687148;
+  border-radius: 8px;
+  background: #33382c;
+  color: var(--lime);
+  font-size: 13px;
+}
 .review-field { margin: 16px 0 0; padding: 7px 0 0; border: 0; }
 .review-field legend { padding: 0; font-size: 13px; color: var(--muted); }
 .review-field button {
@@ -466,6 +475,83 @@ h1, h2, h3, p { margin: 0; }
 .map-progress progress::-webkit-progress-value { background: var(--lime); }
 .map-progress progress::-moz-progress-bar { background: var(--lime); }
 .map-progress .text-button { padding: 0; }
+.map-achievements {
+  margin-bottom: 12px;
+  padding: 12px 14px;
+  border: 1px solid #53405a;
+  border-radius: 13px;
+  background: linear-gradient(115deg, #302334, var(--surface) 78%);
+}
+.achievement-heading { display: flex; align-items: baseline; flex-wrap: wrap; gap: 3px 12px; }
+.achievement-heading h2 { font-size: 15px; }
+.achievement-heading p { color: var(--muted); font-size: 12px; }
+.achievement-milestones {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 5px;
+  margin: 9px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.achievement-milestones li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 0 8px;
+  padding: 7px 9px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--muted);
+  background: #251e2d;
+}
+.achievement-marker {
+  display: grid;
+  grid-row: span 2;
+  place-items: center;
+  width: 25px;
+  height: 25px;
+  border-radius: 50%;
+  background: #3c3045;
+  font-size: 13px;
+}
+.achievement-name { font-size: 13px; font-weight: 650; }
+.achievement-count { font-size: 11px; }
+.achievement-milestones .is-unlocked .achievement-marker { background: #404835; color: var(--lime); }
+.achievement-milestones [aria-current] { border-color: #89965e; color: var(--lime); background: #33382c; }
+.achievement-badges { margin-top: 8px; }
+.achievement-badges summary {
+  padding: 9px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: #251e2d;
+  font-size: 13px;
+  cursor: pointer;
+}
+.achievement-badges summary:hover { border-color: #8e6885; }
+#achievement-badge-count { float: right; margin-left: 8px; color: var(--muted); font-size: 12px; }
+.achievement-badge-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  margin: 7px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.achievement-badge-list li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 2px 9px;
+  padding: 8px 9px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: #251e2d;
+}
+.achievement-badge-list .is-unlocked { border-color: #bd778f; background: #493246; }
+.achievement-badge-list h3 { font-size: 13px; }
+.achievement-badge-list p { color: var(--muted); font-size: 11px; line-height: 1.45; }
+.badge-status { grid-column: 2; font-variant-numeric: tabular-nums; }
+.is-unlocked .badge-status { color: #ffc3d0; }
 .map-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .map-toolbar .browse-search { flex: 1 1 190px; max-width: 325px; }
 .map-select select { min-height: 40px; padding: 0 8px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: inherit; font-size: 13px; }
@@ -579,6 +665,8 @@ h1, h2, h3, p { margin: 0; }
   .map-layout { grid-template-columns: 1fr; }
   .map-board { aspect-ratio: 1 / 1.04; }
   .map-toolbar .browse-search { max-width: none; }
+  .achievement-milestones li { grid-template-columns: 1fr; justify-items: center; gap: 2px; padding: 5px 0; }
+  .achievement-marker { grid-row: auto; width: 18px; height: 18px; font-size: 11px; }
 }
 @media (max-width: 425px) {
   .cravings { padding: 10px; }
@@ -586,5 +674,8 @@ h1, h2, h3, p { margin: 0; }
   .taste-group legend { padding-right: 6px; }
   .taste-options span { padding-inline: 7px; font-size: 12px; }
   .map-progress { padding-inline: 10px; }
+  .map-achievements { padding-inline: 9px; }
+  .achievement-name { font-size: 12px; }
+  .achievement-badge-list { grid-template-columns: 1fr; }
   .map-toolbar .browse-search { flex-basis: 100%; }
 }
