@@ -178,6 +178,25 @@
 
   <footer class="frame footer"><span class="icon" aria-hidden="true">restaurant_menu</span><span id="source-note"></span></footer>
 
+  <dialog id="review-dialog" aria-labelledby="review-title" aria-describedby="review-restaurant">
+    <h2 id="review-title" tabindex="-1" autofocus>这家吃得怎么样？</h2>
+    <p id="review-restaurant"></p>
+    <fieldset class="review-field">
+      <legend>口味怎么样？</legend>
+      <button type="button" data-review-field="taste" data-value="spicy" aria-pressed="false">辣</button>
+      <button type="button" data-review-field="taste" data-value="mild" aria-pressed="false">清淡</button>
+    </fieldset>
+    <fieldset class="review-field">
+      <legend>喜欢这家吗？</legend>
+      <button type="button" data-review-field="preference" data-value="like" aria-pressed="false">喜欢</button>
+      <button type="button" data-review-field="preference" data-value="dislike" aria-pressed="false">不喜欢</button>
+    </fieldset>
+    <form class="review-footer" method="dialog">
+      <p id="review-status" role="status"></p>
+      <button id="review-close" class="secondary" type="submit">稍后再评</button>
+    </form>
+  </dialog>
+
   <dialog id="catalog-dialog" aria-labelledby="catalog-title">
     <header class="catalog-heading">
       <h2 id="catalog-title">筛选门店</h2>

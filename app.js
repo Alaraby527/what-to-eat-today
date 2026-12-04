@@ -32,10 +32,15 @@ const mapScope = byId('map-scope');
 const mapFilter = byId('map-filter');
 const mapDetail = byId('map-detail');
 const mapList = byId('map-list');
+const reviewDialog = byId('review-dialog');
+const reviewOptions = [...reviewDialog.querySelectorAll('[data-review-field]')];
 let streetMap;
 let mapMatches = [];
 let centerMapSelection = false;
+let reviewRestaurant;
+let reviewReturnFocus;
 const visitPrefix = 'food-lottery-visit:';
+const reviewPrefix = 'food-lottery-review:';
 const mapPageSize = 6;
 const visitDate = new Intl.DateTimeFormat('zh-CN', { dateStyle: 'medium' });
 const tastePatterns = {
@@ -60,6 +65,22 @@ function loadVisits() {
     // The map remains usable for this session when storage is unavailable.
   }
   return visits;
+}
+
+function loadReviews() {
+  const reviews = new Map();
+  try {
+    for (const key of Object.keys(localStorage)) {
+      if (!key.startsWith(reviewPrefix)) continue;
+      const value = localStorage.getItem(key);
+      const option = reviewOptions.find((button) => value === button.dataset.value
+        && key.startsWith(`${reviewPrefix}${button.dataset.reviewField}:`));
+      if (option) reviews.set(key, value);
+    }
+  } catch {
+    // Reviews can still be recorded for this session.
+  }
+  return reviews;
 }
 
 function loadDishes() {
@@ -133,6 +154,7 @@ const state = {
   subsidyOverrides: loadSubsidies(),
   chosenDishes: loadDishes(),
   visits: loadVisits(),
+  reviews: loadReviews(),
   mapSelectedId: null,
   mapGroup: null,
   mapLimit: mapPageSize,
@@ -145,6 +167,65 @@ function visitId(restaurant) {
 function wasVisited(restaurant) {
   return state.visits.has(visitId(restaurant));
 }
+
+function reviewKey(restaurant, field) {
+  return `${reviewPrefix}${field}:${visitId(restaurant)}`;
+}
+
+function isReviewOptionSelected(restaurant, button) {
+  return state.reviews.get(reviewKey(restaurant, button.dataset.reviewField)) === button.dataset.value;
+}
+
+function reviewControls(restaurant) {
+  const tags = reviewOptions.filter((button) => isReviewOptionSelected(restaurant, button));
+  if (!tags.length && !wasVisited(restaurant)) return '';
+  return `<div class="review-tags" role="group" aria-label="我的评价">
+    ${tags.map((button) => `<span>${escapeHtml(button.textContent)}</span>`).join('')}
+    <button class="text-button" type="button" data-review="${escapeHtml(restaurant.id)}">${tags.length ? '修改评价' : '补个评价'}</button>
+  </div>`;
+}
+
+function syncReviewOptions() {
+  for (const button of reviewOptions) {
+    button.setAttribute('aria-pressed', String(isReviewOptionSelected(reviewRestaurant, button)));
+  }
+}
+
+function openReview(restaurant, getReturnFocus, optional = false) {
+  reviewRestaurant = restaurant;
+  reviewReturnFocus = getReturnFocus;
+  byId('review-restaurant').textContent = restaurant.name;
+  byId('review-status').textContent = '';
+  byId('review-close').textContent = optional ? '稍后再评' : '完成';
+  syncReviewOptions();
+  reviewDialog.showModal();
+}
+
+reviewDialog.addEventListener('click', (event) => {
+  const button = event.target.closest('[data-review-field]');
+  if (!button) return;
+  const key = reviewKey(reviewRestaurant, button.dataset.reviewField);
+  const remove = isReviewOptionSelected(reviewRestaurant, button);
+  if (remove) state.reviews.delete(key);
+  else state.reviews.set(key, button.dataset.value);
+  let message = remove ? '已移除标签' : '已保存';
+  try {
+    if (remove) localStorage.removeItem(key);
+    else localStorage.setItem(key, button.dataset.value);
+  } catch {
+    message = '仅在此次打开期间有效';
+  }
+  syncReviewOptions();
+  byId('review-status').textContent = message;
+  byId('review-close').textContent = '完成';
+});
+
+reviewDialog.addEventListener('close', () => {
+  render();
+  reviewReturnFocus()?.focus({ preventScroll: true });
+  reviewRestaurant = null;
+  reviewReturnFocus = null;
+});
 
 function hasSubsidy(restaurant) {
   return state.subsidyOverrides.get(restaurant.id) ?? (restaurant.subsidized === true);
@@ -425,6 +506,7 @@ function renderFeatured(matches) {
           ? '<button class="secondary" type="button" data-manage-subsidies>管理餐补门店</button>' : ''}
         ${!matches.length ? '<button class="secondary" type="button" data-open-catalog>筛选门店</button>' : ''}
       </div>
+      ${restaurant ? reviewControls(restaurant) : ''}
     </div>`;
 }
 
@@ -856,7 +938,8 @@ function renderMapDetail(restaurant) {
       ${visitedAction(restaurant, true)}
       ${menuButton(restaurant, 'secondary')}
       ${directionsLink(restaurant)}
-    </div>`;
+    </div>
+    ${reviewControls(restaurant)}`;
 }
 
 function renderMap() {
@@ -938,6 +1021,15 @@ featured.addEventListener('click', (event) => {
 });
 
 document.addEventListener('click', (event) => {
+  const reviewButton = event.target.closest('[data-review]');
+  if (reviewButton) {
+    const restaurant = state.catalog.find((item) => item.id === reviewButton.dataset.review);
+    const container = foodMap.hidden ? featured : mapDetail;
+    const selector = `[data-review="${CSS.escape(restaurant.id)}"]`;
+    openReview(restaurant, () => container.querySelector(selector)
+      ?? (foodMap.hidden ? unvisitedOnly : byId('map-list-title')));
+    return;
+  }
   const button = event.target.closest('[data-visit]');
   if (!button) return;
   const restaurant = state.catalog.find((item) => item.id === button.dataset.visit);
@@ -954,16 +1046,26 @@ document.addEventListener('click', (event) => {
   }
   byId(foodMap.hidden ? 'visit-feedback' : 'map-feedback').textContent = message;
   render();
-  const nextFocus = foodMap.hidden
-    ? featured.querySelector('[data-map-show]') ?? unvisitedOnly
+  const nextFocus = () => foodMap.hidden
+    ? featured.querySelector('[data-map-show], [data-visit]') ?? unvisitedOnly
     : mapDetail.querySelector('[data-visit]') ?? byId('map-list-title');
-  nextFocus.focus({ preventScroll: true });
+  if (time && !reviewOptions.some((option) => isReviewOptionSelected(restaurant, option))) {
+    openReview(restaurant, nextFocus, true);
+  } else {
+    nextFocus().focus({ preventScroll: true });
+  }
 });
 
 window.addEventListener('storage', (event) => {
-  if (event.storageArea !== localStorage || (event.key && !event.key.startsWith(visitPrefix))) return;
-  state.visits = loadVisits();
-  if (state.origin) render();
+  if (event.storageArea !== localStorage) return;
+  const visitsChanged = !event.key || event.key.startsWith(visitPrefix);
+  const reviewsChanged = !event.key || event.key.startsWith(reviewPrefix);
+  if (visitsChanged) state.visits = loadVisits();
+  if (reviewsChanged) {
+    state.reviews = loadReviews();
+    if (reviewDialog.open) syncReviewOptions();
+  }
+  if (state.origin && (visitsChanged || reviewsChanged)) render();
 });
 
 mapMarkers.addEventListener('click', (event) => {
