@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#17131e">
+  <meta name="description" content="随机抽一家附近人均 50 元以内的餐厅。">
+  <title>今天吃什么？</title>
+  <link rel="stylesheet" href="./assets/leaflet.css">
+  <link rel="stylesheet" href="./styles.css">
+  <script src="./assets/leaflet.js" defer></script>
+  <script src="./app.js" type="module"></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="frame header-inner">
+      <a class="brand" href="./" aria-label="今天吃什么，首页">
+        <span class="brand-mark"><span class="icon" aria-hidden="true">restaurant</span></span>
+        <span>今天吃什么<span class="brand-dot">?</span></span>
+      </a>
+      <a class="location-button" href="https://maps.apple.com/search?query=%E4%B8%8A%E6%B5%B7%E5%B8%82%E6%9D%A8%E6%B5%A6%E5%8C%BA%E6%B7%9E%E6%B2%AA%E8%B7%AF290%E5%8F%B7%E5%88%9B%E6%99%BA%E5%A4%A9%E5%9C%B0%E5%B9%BF%E5%9C%BA10%E5%8F%B7%E6%A5%BC" target="_blank"
+         rel="noopener noreferrer" title="上海市杨浦区淞沪路290号">
+        <span class="icon" aria-hidden="true">location_on</span>
+        <span class="location-label">创智天地 10 号楼</span>
+        <span class="icon chevron" aria-hidden="true">arrow_outward</span>
+      </a>
+    </div>
+  </header>
+
+  <main class="frame">
+    <nav class="view-nav" aria-label="玩法">
+      <a href="#draw-view" id="draw-nav" aria-current="page"><span class="icon" aria-hidden="true">casino</span>抽签</a>
+      <a href="#food-map" id="map-nav"><span class="icon" aria-hidden="true">location_on</span>美食地图</a>
+    </nav>
+    <section id="draw-view" aria-labelledby="draw-title">
+      <div class="intro">
+        <h1 id="draw-title" tabindex="-1">今天吃<span>什么？</span></h1>
+        <p>每天吃什么，抽一签决定。</p>
+      </div>
+
+      <div class="cravings" id="cravings">
+        <div class="cravings-heading">
+          <h2>今天想吃</h2>
+          <p>按店名、主打菜和菜单匹配</p>
+        </div>
+        <fieldset class="taste-group">
+          <legend>口味</legend>
+          <div class="taste-options">
+            <label><input type="radio" name="flavor" value="" checked><span>不限</span></label>
+            <label><input type="radio" name="flavor" value="spicy"><span>辣一点</span></label>
+            <label><input type="radio" name="flavor" value="sour"><span>酸香</span></label>
+            <label><input type="radio" name="flavor" value="mild"><span>清淡</span></label>
+          </div>
+        </fieldset>
+        <fieldset class="taste-group">
+          <legend>食材</legend>
+          <div class="taste-options">
+            <label><input type="radio" name="ingredient" value="" checked><span>不限</span></label>
+            <label><input type="radio" name="ingredient" value="beef"><span>牛肉</span></label>
+            <label><input type="radio" name="ingredient" value="chicken"><span>鸡肉</span></label>
+            <label><input type="radio" name="ingredient" value="pork"><span>猪肉</span></label>
+            <label><input type="radio" name="ingredient" value="seafood"><span>鱼虾</span></label>
+          </div>
+        </fieldset>
+        <button id="reset-cravings" class="text-button" type="button" hidden>清除口味和食材</button>
+      </div>
+
+      <section class="filters" aria-label="餐厅筛选">
+        <span class="filter-title"><span class="icon" aria-hidden="true">tune</span> 筛选条件</span>
+        <label class="filter">
+          <span class="filter-symbol currency" aria-hidden="true">¥</span>
+          <span class="sr-only">人均预算</span>
+          <select id="budget">
+            <option value="50">人均 ≤ ¥50</option>
+            <option value="40">人均 ≤ ¥40</option>
+            <option value="30">人均 ≤ ¥30</option>
+            <option value="20">人均 ≤ ¥20</option>
+          </select>
+          <span class="icon chevron" aria-hidden="true">expand_more</span>
+        </label>
+        <div class="filter range" title="以搜索位置为中心的直线距离">
+          <span class="icon filter-symbol" aria-hidden="true">distance</span>
+          <span>1.5 公里内</span>
+        </div>
+        <label class="filter subsidy-switch">
+          <input id="subsidy-only" type="checkbox" role="switch" autocomplete="off">
+          <span>仅抽有餐补</span>
+        </label>
+        <label class="filter subsidy-switch">
+          <input id="unvisited-only" type="checkbox" role="switch" autocomplete="off">
+          <span>只抽待探索</span>
+        </label>
+        <button id="manage-subsidies" class="text-button subsidy-manage" type="button" disabled>管理餐补门店</button>
+        <span id="total" class="total" role="status"></span>
+      </section>
+
+      <section id="featured" class="featured" aria-label="餐厅抽签" aria-busy="true">
+        <div class="featured-cover cover-ready" aria-hidden="true"><span class="icon">casino</span></div>
+        <div class="featured-body"><h2>正在准备今天的签</h2></div>
+      </section>
+      <p id="feedback" class="sr-only" role="status"></p>
+      <p id="visit-feedback" class="visit-feedback" role="status"></p>
+
+      <section class="nearby" aria-labelledby="nearby-title">
+        <div class="section-heading">
+          <h2 id="nearby-title">抽签候选</h2>
+          <button id="open-catalog" type="button" class="secondary" disabled>筛选门店</button>
+          <label class="browse-search">
+            <span class="icon" aria-hidden="true">search</span>
+            <span class="sr-only">查找候选门店</span>
+            <input id="restaurant-search" type="search" placeholder="搜店名或菜品" maxlength="60" disabled>
+          </label>
+        </div>
+        <div id="restaurant-list" class="restaurant-list"></div>
+      </section>
+    </section>
+
+    <section id="food-map" aria-labelledby="map-title" hidden>
+      <div class="intro map-intro">
+        <div>
+          <h1 id="map-title" tabindex="-1">美食<span>地图</span></h1>
+          <p>每吃过一家，就在地图上点亮它。</p>
+        </div>
+        <div class="map-progress">
+          <p><strong id="map-progress-count">—</strong> 已点亮</p>
+          <progress id="map-progress" value="0" max="1" aria-label="门店点亮进度"></progress>
+          <p id="map-unvisited">正在加载门店</p>
+          <button id="map-retry" class="text-button" type="button" hidden>重试</button>
+        </div>
+      </div>
+      <div class="map-toolbar" id="map-toolbar">
+        <label class="browse-search">
+          <span class="icon" aria-hidden="true">search</span>
+          <span class="sr-only">搜索地图门店</span>
+          <input id="map-search" type="search" placeholder="搜索地图门店" maxlength="60">
+        </label>
+        <label class="map-select"><span class="sr-only">地图范围</span>
+          <select id="map-scope"><option value="all">全部附近门店</option><option value="pool">抽签池门店</option></select>
+        </label>
+        <label class="map-select"><span class="sr-only">探索状态</span>
+          <select id="map-filter"><option value="all">全部状态</option><option value="visited">已点亮</option><option value="new">待探索</option></select>
+        </label>
+      </div>
+      <p id="map-feedback" class="visit-feedback" role="status"></p>
+      <div class="map-layout">
+        <div class="map-panel">
+          <div id="map-board" class="map-board" role="group" aria-label="五角场附近门店地图，北向上">
+            <div id="street-map" aria-label="街区地图，可拖动或用方向键移动"></div>
+            <div id="map-markers"></div>
+            <span class="map-area-label">上海 · 五角场</span>
+            <div class="map-controls" aria-label="地图操作">
+              <button id="map-zoom-in" type="button" aria-label="放大地图" title="放大地图">+</button>
+              <button id="map-zoom-out" type="button" aria-label="缩小地图" title="缩小地图">−</button>
+              <button id="map-reset-view" type="button" aria-label="查看全览" title="查看全览">⌂</button>
+            </div>
+            <a class="map-attribution" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap</a>
+            <p id="street-map-error" role="status" hidden>街区底图加载失败 <button id="street-map-retry" type="button">重试</button></p>
+          </div>
+          <div class="map-legend">
+            <span><i class="legend-origin"></i>创智天地 10 号楼</span>
+            <span><i class="legend-lit"></i>已点亮</span>
+            <span><i class="legend-new"></i>待探索</span>
+          </div>
+        </div>
+        <div class="map-sidebar">
+          <div id="map-detail" class="map-detail" hidden></div>
+          <div class="map-list-heading">
+            <h2 id="map-list-title" tabindex="-1">附近门店</h2>
+            <button id="map-clear-group" type="button" class="text-button" hidden>查看全部点位</button>
+          </div>
+          <p id="map-result-count" role="status"></p>
+          <div id="map-list"></div>
+          <button id="map-more" type="button" class="secondary" hidden>显示更多</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="frame footer"><span class="icon" aria-hidden="true">restaurant_menu</span><span id="source-note"></span></footer>
+
+  <dialog id="catalog-dialog" aria-labelledby="catalog-title">
+    <header class="catalog-heading">
+      <h2 id="catalog-title">筛选门店</h2>
+      <div class="catalog-heading-actions">
+        <button id="add-restaurant" type="button" class="primary">新增门店</button>
+        <form method="dialog"><button type="submit" class="secondary">完成</button></form>
+      </div>
+    </header>
+    <p class="catalog-intro">挑选加入抽签池的门店，名单保存在当前浏览器。</p>
+    <div class="catalog-filters">
+      <label class="browse-search">
+        <span class="icon" aria-hidden="true">search</span>
+        <span class="sr-only">查找门店、菜品或地址</span>
+        <input id="catalog-search" type="search" placeholder="搜店名、菜品或地址" maxlength="60">
+      </label>
+      <label class="sr-only" for="catalog-status">筛选门店状态</label>
+      <select id="catalog-status">
+        <option value="all">全部门店</option>
+        <option value="included">已入池</option>
+        <option value="custom">我添加的</option>
+        <option value="subsidized">有餐补</option>
+        <option value="menu">有菜单资料</option>
+        <option value="known">人均 ¥50 以内</option>
+        <option value="unknown">待核价</option>
+      </select>
+    </div>
+    <p id="catalog-total" role="status"></p>
+    <div id="catalog-list"></div>
+    <div class="catalog-pages">
+      <button id="catalog-prev" type="button" class="secondary">上一页</button>
+      <span id="catalog-page"></span>
+      <button id="catalog-next" type="button" class="secondary">下一页</button>
+    </div>
+  </dialog>
+
+  <dialog id="add-restaurant-dialog" aria-labelledby="add-restaurant-title">
+    <form id="add-restaurant-form" class="add-restaurant-form">
+      <h2 id="add-restaurant-title">新增门店</h2>
+      <p>填写创智天地 10 号楼周边 1.5 公里内的门店。</p>
+      <label>门店名称 <input name="name" type="text" maxlength="80" required autofocus></label>
+      <label>地址 <input name="address" type="text" maxlength="120" placeholder="街道、门牌号或商场楼层" required></label>
+      <label>人均消费（元） <input name="price" type="number" min="0.01" max="50" step="0.01" inputmode="decimal" placeholder="最高 ¥50" required></label>
+      <label>主打菜或口味（选填） <input name="dish" type="text" maxlength="60" placeholder="例如 麻辣牛肉面"></label>
+      <label class="add-subsidy"><input name="subsidized" type="checkbox"> 有餐补</label>
+      <footer class="catalog-heading-actions">
+        <button type="submit" formmethod="dialog" formnovalidate class="secondary">取消</button>
+        <button type="submit" class="primary">加入抽签池</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <dialog id="menu-dialog" aria-labelledby="menu-title">
+    <header class="catalog-heading">
+      <h2 id="menu-title"></h2>
+      <form method="dialog"><button type="submit" class="secondary">关闭</button></form>
+    </header>
+    <div id="menu-content"></div>
+    <footer class="menu-footer">
+      <p id="menu-selection" role="status"></p>
+      <div class="menu-actions">
+        <button class="primary" type="submit" form="menu-form">保存选择</button>
+        <span id="menu-directions"></span>
+      </div>
+    </footer>
+  </dialog>
+
+  <dialog id="subsidy-dialog" aria-labelledby="subsidy-title">
+    <form method="dialog" class="subsidy-form">
+      <h2 id="subsidy-title">餐补门店</h2>
+      <p>已预勾选 iWork 消费地图的工作晚餐门店，可以在当前浏览器调整。<span id="subsidy-date"></span></p>
+      <div id="subsidy-list" class="subsidy-list"></div>
+      <button type="submit" class="primary">完成</button>
+    </form>
+  </dialog>
+</body>
+</html>
