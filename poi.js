@@ -108,39 +108,39 @@
 
   const style = document.createElement('style');
   style.textContent = `
-    .poi-picker { display: grid; gap: 8px; padding-bottom: 12px; border-bottom: 1px dashed var(--border); }
-    .poi-search { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 11px;
+    #add-restaurant-dialog .poi-picker { display: grid; gap: 8px; padding-bottom: 12px; border-bottom: 1px dashed var(--border); }
+    #add-restaurant-dialog .poi-search { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 11px;
       border: 1px solid var(--pink); border-radius: 10px; background: #1d1824; }
-    .poi-search .icon { color: var(--pink); font-size: 19px; }
-    .poi-search input { width: 100%; min-width: 0; padding: 8px 0; border: 0; color: inherit;
+    #add-restaurant-dialog .poi-search .icon { color: var(--pink); font-size: 19px; }
+    #add-restaurant-dialog .poi-search input { width: 100%; min-width: 0; padding: 8px 0; border: 0; color: inherit;
       background: transparent; font-size: 14px; }
-    .poi-search input:focus { outline: none; }
-    .poi-search input::placeholder { color: var(--muted); }
-    .poi-status { min-height: 0; color: var(--muted); font-size: 12px; line-height: 1.5; }
-    .poi-status:empty { display: none; }
-    .poi-results { display: grid; gap: 5px; max-height: min(38vh, 290px); margin: 0; padding: 0;
+    #add-restaurant-dialog .poi-search input:focus { outline: none; }
+    #add-restaurant-dialog .poi-search input::placeholder { color: var(--muted); }
+    #add-restaurant-dialog .poi-status { min-height: 0; color: var(--muted); font-size: 12px; line-height: 1.5; }
+    #add-restaurant-dialog .poi-status:empty { display: none; }
+    #add-restaurant-dialog .poi-results { display: grid; gap: 5px; max-height: min(38vh, 290px); margin: 0; padding: 0;
       list-style: none; overflow-y: auto; }
-    .poi-results:empty { display: none; }
-    .poi-item { display: flex; align-items: center; gap: 10px; width: 100%; padding: 7px 8px;
+    #add-restaurant-dialog .poi-results:empty { display: none; }
+    #add-restaurant-dialog .poi-item { display: flex; align-items: center; gap: 10px; width: 100%; padding: 7px 8px;
       border: 1px solid var(--border); border-radius: 9px; color: inherit; background: #2b2334;
       text-align: left; }
-    .poi-item:hover, .poi-item[aria-selected="true"] { border-color: var(--pink); background: #362a3d; }
-    .poi-thumb { display: grid; place-items: center; width: 50px; height: 50px; flex: none;
+    #add-restaurant-dialog .poi-item:hover, .poi-item[aria-selected="true"] { border-color: var(--pink); background: #362a3d; }
+    #add-restaurant-dialog .poi-thumb { display: grid; place-items: center; width: 50px; height: 50px; flex: none;
       overflow: hidden; border-radius: 7px; color: #ffd6e0; background: #43303f; font-size: 11px; }
-    .poi-thumb img { width: 100%; height: 100%; object-fit: cover; }
-    .poi-info { display: grid; gap: 2px; min-width: 0; }
-    .poi-name { font-size: 14px; font-weight: 700; overflow-wrap: anywhere; }
-    .poi-addr { color: var(--muted); font-size: 12px; line-height: 1.4; overflow-wrap: anywhere; }
-    .poi-meta { color: var(--lime); font-size: 12px; }
-    .poi-key { display: grid; gap: 7px; padding: 10px; border: 1px dashed var(--border);
+    #add-restaurant-dialog .poi-thumb img { width: 100%; height: 100%; object-fit: cover; }
+    #add-restaurant-dialog .poi-info { display: grid; gap: 2px; min-width: 0; }
+    #add-restaurant-dialog .poi-name { font-size: 14px; font-weight: 700; overflow-wrap: anywhere; }
+    #add-restaurant-dialog .poi-addr { color: var(--muted); font-size: 12px; line-height: 1.4; overflow-wrap: anywhere; }
+    #add-restaurant-dialog .poi-meta { color: var(--lime); font-size: 12px; }
+    #add-restaurant-dialog .poi-key { display: grid; gap: 7px; padding: 10px; border: 1px dashed var(--border);
       border-radius: 9px; background: #251e2d; }
-    .poi-key p, .poi-key li { color: var(--muted); font-size: 12px; line-height: 1.55; }
-    .poi-key ol { margin: 0; padding-left: 16px; }
-    .poi-key input { width: 100%; min-height: 38px; padding: 6px 9px; color: inherit;
+    #add-restaurant-dialog .poi-key p, .poi-key li { color: var(--muted); font-size: 12px; line-height: 1.55; }
+    #add-restaurant-dialog .poi-key ol { margin: 0; padding-left: 16px; }
+    #add-restaurant-dialog .poi-key input { width: 100%; min-height: 38px; padding: 6px 9px; color: inherit;
       border: 1px solid var(--border); border-radius: 8px; background: var(--surface); font-size: 13px; }
-    .poi-key button { justify-self: start; min-height: 36px; font-size: 13px; }
-    .poi-count { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; }
-    .poi-count button { border: 0; padding: 2px 0; color: var(--pink); background: transparent; font-size: 12px; }
+    #add-restaurant-dialog .poi-key button { justify-self: start; min-height: 36px; font-size: 13px; }
+    #add-restaurant-dialog .poi-count { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; }
+    #add-restaurant-dialog .poi-count button { border: 0; padding: 2px 0; color: var(--pink); background: transparent; font-size: 12px; }
   `;
   document.head.appendChild(style);
 
