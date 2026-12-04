@@ -322,7 +322,7 @@ h1, h2, h3, p { margin: 0; }
 .add-restaurant-form .add-subsidy { display: flex; align-items: center; min-height: 32px; }
 .add-subsidy input { accent-color: var(--lime); }
 
-#menu-dialog {
+#menu-dialog, #favorites-dialog {
   width: min(550px, calc(100% - 24px));
   max-height: calc(100% - 24px);
   padding: clamp(14px, 4vw, 23px);
@@ -331,7 +331,7 @@ h1, h2, h3, p { margin: 0; }
   color: inherit;
   background: #282030;
 }
-#menu-dialog::backdrop { background: #100c17bd; backdrop-filter: blur(3px); }
+#menu-dialog::backdrop, #favorites-dialog::backdrop { background: #100c17bd; backdrop-filter: blur(3px); }
 #menu-dialog[open] { display: flex; flex-direction: column; overflow: hidden; }
 #menu-content { overflow-y: auto; min-height: 0; padding-bottom: 8px; }
 #menu-title { font-size: clamp(18px, 4vw, 23px); overflow-wrap: anywhere; }
@@ -555,6 +555,23 @@ h1, h2, h3, p { margin: 0; }
 .map-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .map-toolbar .browse-search { flex: 1 1 190px; max-width: 325px; }
 .map-select select { min-height: 40px; padding: 0 8px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: inherit; font-size: 13px; }
+#open-favorites { min-height: 40px; margin-inline-start: auto; color: #ffe0e8; border-color: #80546b; background: #493246; }
+#open-favorites:hover { border-color: var(--pink); }
+#favorites-dialog .catalog-heading { flex-wrap: nowrap; }
+#favorites-title { font-size: clamp(19px, 4vw, 24px); }
+#favorites-count, .favorite-address { color: var(--muted); font-size: 12px; }
+#favorites-count { margin-top: 4px; }
+#favorites-feedback, #favorites-empty { margin-top: 10px; }
+#favorites-list { display: grid; gap: 8px; margin: 10px 0 0; padding: 0; list-style: none; }
+#favorites-list:empty { display: none; }
+.favorite-shop { padding: 11px; border: 1px solid #59465d; border-radius: 10px; background: #302639; }
+.favorite-main { display: flex; justify-content: space-between; align-items: start; gap: 6px 10px; }
+.favorite-main h3 { font-size: 15px; overflow-wrap: anywhere; }
+.favorite-address { margin-top: 4px; overflow-wrap: anywhere; }
+.visit-count { flex: none; color: var(--lime); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.featured-visit-count { margin-top: 8px; }
+.favorite-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 9px; }
+.favorite-actions .primary, .favorite-actions .secondary { min-height: 40px; padding-inline: 8px; font-size: 12px; }
 .map-layout { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); align-items: start; gap: 16px; margin-top: 12px; }
 .map-panel, .map-sidebar { min-width: 0; border: 1px solid var(--border); border-radius: 15px; background: var(--surface); }
 .map-panel { padding: 11px; }

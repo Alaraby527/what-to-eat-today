@@ -19,6 +19,7 @@ const catalogSearch = byId('catalog-search');
 const catalogStatus = byId('catalog-status');
 const catalogPageSize = 20;
 const menuDialog = byId('menu-dialog');
+const favoritesDialog = byId('favorites-dialog');
 const dishStorage = 'food-lottery-dishes';
 const addDialog = byId('add-restaurant-dialog');
 const addForm = byId('add-restaurant-form');
@@ -40,6 +41,7 @@ let centerMapSelection = false;
 let reviewRestaurant;
 let reviewReturnFocus;
 const visitPrefix = 'food-lottery-visit:';
+const unsavedVisits = new Set();
 const reviewPrefix = 'food-lottery-review:';
 const badgePrefix = 'food-lottery-badge:';
 const mapPageSize = 6;
@@ -81,13 +83,23 @@ const tastePatterns = {
   seafood: /鱼(?!香)|虾|鲜蟹|大闸蟹|花蛤|蛤蜊|贝柱|扇贝|鱿鱼|章鱼|海鲜/,
 };
 
+function parseVisits(saved) {
+  try {
+    const value = JSON.parse(saved);
+    const dates = Array.isArray(value) ? value : [value];
+    return dates.filter((time) => Number.isFinite(time) && time > 0 && Number.isFinite(new Date(time).getTime()));
+  } catch {
+    return [];
+  }
+}
+
 function loadVisits() {
   const visits = new Map();
   try {
     for (const key of Object.keys(localStorage)) {
       if (!key.startsWith(visitPrefix)) continue;
-      const time = Number(localStorage.getItem(key));
-      if (time > 0 && Number.isFinite(new Date(time).getTime())) visits.set(key.slice(visitPrefix.length), time);
+      const history = parseVisits(localStorage.getItem(key));
+      if (history.length) visits.set(key.slice(visitPrefix.length), history);
     }
   } catch {
     // The map remains usable for this session when storage is unavailable.
@@ -448,10 +460,10 @@ function restaurantDetails(restaurant, includeRating) {
     + subsidyBadge(restaurant) + '</span>';
 }
 
-function directionsLink(restaurant) {
+function directionsLink(restaurant, { label = '用 Apple 地图步行', className = 'secondary' } = {}) {
   const { appleId, location, mapAddress } = restaurant.destination;
   const query = new URLSearchParams({ mode: 'walking' });
-  if (appleId) {
+  if (appleId && location) {
     query.set('source', state.origin.location.split(',').reverse().join(','));
     query.set('destination', location.split(',').reverse().join(','));
     query.set('destination-place-id', appleId);
@@ -459,8 +471,8 @@ function directionsLink(restaurant) {
     query.set('source', state.origin.mapAddress);
     query.set('destination', mapAddress);
   }
-  return '<a class="secondary" target="_blank" rel="noopener noreferrer" href="https://maps.apple.com/directions?'
-    + escapeHtml(query.toString()) + '">' + icon('near_me') + '用 Apple 地图步行</a>';
+  return `<a class="${className}" target="_blank" rel="noopener noreferrer" href="https://maps.apple.com/directions?`
+    + escapeHtml(query.toString()) + '">' + icon('near_me') + label + '</a>';
 }
 
 function menuButton(restaurant, className) {
@@ -589,10 +601,12 @@ function renderFeatured(matches) {
         ${restaurant ? menuButton(restaurant, 'secondary') : ''}
         ${restaurant && state.origin ? directionsLink(restaurant) : ''}
         ${restaurant ? visitedAction(restaurant) : ''}
+        ${restaurant && wasVisited(restaurant) ? repeatVisitButton(restaurant) : ''}
         ${!matches.length && subsidyOnly.checked && poolRestaurants().length
           ? '<button class="secondary" type="button" data-manage-subsidies>管理餐补门店</button>' : ''}
         ${!matches.length ? '<button class="secondary" type="button" data-open-catalog>筛选门店</button>' : ''}
       </div>
+      ${restaurant && wasVisited(restaurant) ? `<p class="visit-count featured-visit-count">${visitCountLabel(restaurant)}</p>` : ''}
       ${restaurant ? reviewControls(restaurant) : ''}
     </div>`;
 }
@@ -637,6 +651,7 @@ function render() {
   renderFeatured(matches);
   renderList(matches);
   if (!foodMap.hidden) renderMap();
+  if (favoritesDialog?.open) renderFavorites();
 }
 
 function draw() {
@@ -897,9 +912,52 @@ function visitedAction(restaurant, inMap = false) {
   if (visited && !inMap) {
     return `<a href="#food-map" class="secondary visit-lit" data-map-show="${id}">✓ 已点亮 · 查看地图</a>`;
   }
-  return `<button class="${visited ? 'text-button' : 'secondary visit-action'}" type="button" data-visit="${id}">
-    ${visited ? '撤销点亮' : '☆ 吃过了，点亮'}</button>`;
+  const undoLabel = state.visits.get(visitId(restaurant))?.length > 1 ? '撤销上次' : '撤销点亮';
+  return `<button class="${visited ? 'text-button' : 'secondary visit-action'}" type="button" data-visit="${id}"
+    data-visit-action="${visited ? 'undo' : 'first'}">${visited ? undoLabel : '☆ 吃过了，点亮'}</button>`;
 }
+
+function repeatVisitButton(restaurant) {
+  return `<button class="secondary visit-action" type="button" data-repeat-visit="${escapeHtml(restaurant.id)}" data-visit-action="repeat">又吃了一次</button>`;
+}
+
+function visitCountLabel(restaurant) {
+  return `吃过 ${state.visits.get(visitId(restaurant))?.length ?? 0} 次`;
+}
+
+function renderFavorites() {
+  const favorites = new Map();
+  for (const restaurant of state.catalog) {
+    const id = visitId(restaurant);
+    if (!wasVisited(restaurant) || state.reviews.get(reviewKey(id, 'preference')) !== 'like') continue;
+    const saved = favorites.get(id);
+    if (!saved || (!saved.menu && restaurant.menu)) favorites.set(id, restaurant);
+  }
+  const shops = [...favorites.values()].sort((a, b) => state.visits.get(visitId(b)).at(-1) - state.visits.get(visitId(a)).at(-1));
+  byId('favorites-count').textContent = `${shops.length} 家喜欢的店`;
+  byId('favorites-empty').hidden = shops.length > 0;
+  byId('favorites-list').innerHTML = shops.map((restaurant) => `
+    <li class="favorite-shop">
+      <div class="favorite-main">
+        <h3>${escapeHtml(restaurant.name)}</h3>
+        <span class="visit-count">${visitCountLabel(restaurant)}</span>
+      </div>
+      <p class="favorite-address">${escapeHtml(restaurant.address)}</p>
+      <div class="favorite-actions">
+        ${directionsLink(restaurant, { label: '立即出发', className: 'primary' })}
+        ${menuButton(restaurant, 'secondary')}
+        ${repeatVisitButton(restaurant)}
+        ${state.visits.get(visitId(restaurant)).length > 1
+          ? `<button class="text-button" type="button" data-undo-visit="${escapeHtml(restaurant.id)}" data-visit-action="undo">撤销上次</button>` : ''}
+      </div>
+    </li>`).join('');
+}
+
+byId('open-favorites')?.addEventListener('click', () => {
+  byId('favorites-feedback').textContent = '';
+  renderFavorites();
+  favoritesDialog.showModal();
+});
 
 function mapPoint(restaurant) {
   const location = restaurant.destination.location;
@@ -1006,7 +1064,7 @@ function renderMapDetail(restaurant) {
     mapDetail.replaceChildren();
     return;
   }
-  const time = state.visits.get(visitId(restaurant));
+  const time = state.visits.get(visitId(restaurant))?.[0];
   mapDetail.innerHTML = `
     <div class="map-detail-main">
       ${restaurantThumbnail(restaurant)}
@@ -1017,12 +1075,14 @@ function renderMapDetail(restaurant) {
       </div>
     </div>
     <p>${[
+      time ? visitCountLabel(restaurant) : '',
       time ? '点亮于 ' + visitDate.format(time) : '',
       restaurant.distance != null ? distanceLabel(restaurant.distance) : '',
       restaurant.destination.location ? '' : '暂无地图坐标',
     ].filter(Boolean).join(' · ')}</p>
     <div class="map-detail-actions">
       ${visitedAction(restaurant, true)}
+      ${time ? repeatVisitButton(restaurant) : ''}
       ${menuButton(restaurant, 'secondary')}
       ${directionsLink(restaurant)}
     </div>
@@ -1072,12 +1132,14 @@ function renderMap() {
   progress.value = lit;
   byId('map-progress-count').textContent = lit + ' / ' + locations.length;
   byId('map-unvisited').textContent = `${locations.length - lit} 家待探索`;
+  const openFavorites = byId('open-favorites');
+  if (openFavorites) openFavorites.disabled = !state.origin;
   renderAchievements();
   const status = mapFilter.value;
   const matches = matchingRestaurants(locations, mapSearch.value)
     .filter((restaurant) => status === 'all' || wasVisited(restaurant) === (status === 'visited'));
   if (status === 'visited') {
-    matches.sort((a, b) => state.visits.get(visitId(b)) - state.visits.get(visitId(a)));
+    matches.sort((a, b) => state.visits.get(visitId(b)).at(-1) - state.visits.get(visitId(a)).at(-1));
   }
   const visible = state.mapGroup ? matches.filter((restaurant) => state.mapGroup.has(visitId(restaurant))) : matches;
   const selected = visible.find((restaurant) => visitId(restaurant) === state.mapSelectedId);
@@ -1141,7 +1203,35 @@ featured.addEventListener('click', (event) => {
   mapFilter.value = 'all';
 });
 
-document.addEventListener('click', (event) => {
+function changeVisitHistory(id, action) {
+  const key = visitPrefix + id;
+  const update = () => {
+    let history = state.visits.get(id) ?? [];
+    try {
+      if (!unsavedVisits.has(id)) history = parseVisits(localStorage.getItem(key));
+    } catch {
+      // Fall back to the in-memory history.
+    }
+    const previousCount = history.length;
+    const changed = action === 'first' ? !previousCount : previousCount > 0;
+    if (changed) history = action === 'undo' ? history.slice(0, -1) : [...history, Date.now()];
+    if (history.length) state.visits.set(id, history);
+    else state.visits.delete(id);
+    if (changed) {
+      try {
+        if (history.length) localStorage.setItem(key, JSON.stringify(history));
+        else localStorage.removeItem(key);
+        unsavedVisits.delete(id);
+      } catch {
+        unsavedVisits.add(id);
+      }
+    }
+    return { changed, previousCount, count: history.length, saved: !unsavedVisits.has(id) };
+  };
+  return navigator.locks ? navigator.locks.request(key, update).catch(update) : update();
+}
+
+document.addEventListener('click', async (event) => {
   const reviewButton = event.target.closest('[data-review]');
   if (reviewButton) {
     const restaurant = state.catalog.find((item) => item.id === reviewButton.dataset.review);
@@ -1151,31 +1241,50 @@ document.addEventListener('click', (event) => {
       ?? (foodMap.hidden ? unvisitedOnly : byId('map-list-title')));
     return;
   }
-  const button = event.target.closest('[data-visit]');
-  if (!button) return;
-  const restaurant = state.catalog.find((item) => item.id === button.dataset.visit);
-  const id = visitId(restaurant);
-  const time = wasVisited(restaurant) ? null : Date.now();
-  if (time) state.visits.set(id, time);
-  else state.visits.delete(id);
-  let message = time ? `点亮了 ${restaurant.name}` : `已撤销 ${restaurant.name} 的点亮记录`;
-  const milestone = time && achievementMilestones.find(({ count }) => count === state.visits.size);
+  const button = event.target.closest('[data-visit-action]');
+  if (!button || button.disabled) return;
+  const { visit, repeatVisit, undoVisit, visitAction } = button.dataset;
+  const restaurant = state.catalog.find((item) => item.id === (visit ?? repeatVisit ?? undoVisit));
+  if (!restaurant) return;
+  const inFavorites = Boolean(button.closest('#favorites-dialog'));
+  button.disabled = true;
+  let result;
   try {
-    if (time) localStorage.setItem(visitPrefix + id, String(time));
-    else localStorage.removeItem(visitPrefix + id);
-  } catch {
-    message += '（当前浏览器无法保存，此次打开期间有效）';
+    result = await changeVisitHistory(visitId(restaurant), visitAction);
+  } finally {
+    button.disabled = false;
   }
+  const { changed, previousCount, count, saved } = result;
+  const firstVisit = changed && previousCount === 0;
+  let message = `${restaurant.name} · ${visitCountLabel(restaurant)}`;
+  if (firstVisit) message = `点亮了 ${restaurant.name}`;
+  if (changed && visitAction === 'undo') {
+    message = count ? `已撤销上次 · ${message}` : `已撤销 ${restaurant.name} 的点亮记录`;
+  }
+  if (!saved) message += '（当前浏览器无法保存，此次打开期间有效）';
+  const milestone = firstVisit && achievementMilestones.find(({ count }) => count === state.visits.size);
   const unlocked = awardBadges();
   if (milestone) unlocked.unshift(milestone.title);
   const achievement = unlocked.length ? `解锁「${unlocked.join('」「')}」` : '';
   if (achievement) message += ` · ${achievement}`;
-  byId(foodMap.hidden ? 'visit-feedback' : 'map-feedback').textContent = message;
+  byId(inFavorites ? 'favorites-feedback' : foodMap.hidden ? 'visit-feedback' : 'map-feedback').textContent = message;
   render();
-  const nextFocus = () => foodMap.hidden
-    ? featured.querySelector('[data-map-show], [data-visit]') ?? unvisitedOnly
-    : mapDetail.querySelector('[data-visit]') ?? byId('map-list-title');
-  if (time && !reviewOptions.some((option) => isReviewOptionSelected(restaurant, option))) {
+  const escapedId = CSS.escape(restaurant.id);
+  const repeatSelector = `[data-repeat-visit="${escapedId}"]`;
+  const nextFocus = () => {
+    if (inFavorites && favoritesDialog.open) {
+      const row = byId('favorites-list');
+      return (undoVisit && row.querySelector(`[data-undo-visit="${escapedId}"]`))
+        || row.querySelector(repeatSelector) || byId('favorites-title');
+    }
+    const container = foodMap.hidden ? featured : mapDetail;
+    const repeatButton = repeatVisit && container.querySelector(repeatSelector);
+    if (repeatButton) return repeatButton;
+    return foodMap.hidden
+      ? featured.querySelector('[data-map-show], [data-visit]') ?? unvisitedOnly
+      : mapDetail.querySelector('[data-visit]') ?? byId('map-list-title');
+  };
+  if (firstVisit && !reviewOptions.some((option) => isReviewOptionSelected(restaurant, option))) {
     openReview(restaurant, nextFocus, { optional: true, achievement });
   } else {
     nextFocus().focus({ preventScroll: true });
@@ -1187,7 +1296,14 @@ window.addEventListener('storage', (event) => {
   const visitsChanged = !event.key || event.key.startsWith(visitPrefix);
   const reviewsChanged = !event.key || event.key.startsWith(reviewPrefix);
   const badgesChanged = !event.key || event.key.startsWith(badgePrefix);
-  if (visitsChanged) state.visits = loadVisits();
+  if (visitsChanged) {
+    const saved = loadVisits();
+    for (const id of unsavedVisits) {
+      if (state.visits.has(id)) saved.set(id, state.visits.get(id));
+      else saved.delete(id);
+    }
+    state.visits = saved;
+  }
   if (reviewsChanged) {
     state.reviews = loadReviews();
     if (reviewDialog.open) syncReviewOptions();

@@ -7,9 +7,9 @@
   <meta name="description" content="随机抽一家附近人均 50 元以内的餐厅。">
   <title>今天吃什么？</title>
   <link rel="stylesheet" href="./assets/leaflet.css">
-  <link rel="stylesheet" href="./styles.css?v=achievements">
+  <link rel="stylesheet" href="./styles.css?v=return-visits">
   <script src="./assets/leaflet.js" defer></script>
-  <script src="./app.js?v=achievements" type="module"></script>
+  <script src="./app.js?v=return-visits" type="module"></script>
 </head>
 <body>
   <header class="site-header">
@@ -151,6 +151,7 @@
         <label class="map-select"><span class="sr-only">探索状态</span>
           <select id="map-filter"><option value="all">全部状态</option><option value="visited">已点亮</option><option value="new">待探索</option></select>
         </label>
+        <button id="open-favorites" class="secondary" type="button" aria-haspopup="dialog" disabled>回头客清单</button>
       </div>
       <p id="map-feedback" class="visit-feedback" role="status"></p>
       <div class="map-layout">
@@ -258,6 +259,19 @@
         <button type="submit" class="primary">加入抽签池</button>
       </footer>
     </form>
+  </dialog>
+
+  <dialog id="favorites-dialog" aria-labelledby="favorites-title">
+    <header class="catalog-heading">
+      <div>
+        <h2 id="favorites-title" tabindex="-1" autofocus>回头客清单</h2>
+        <p id="favorites-count"></p>
+      </div>
+      <form method="dialog"><button type="submit" class="secondary">关闭</button></form>
+    </header>
+    <p id="favorites-feedback" class="visit-feedback" role="status"></p>
+    <p id="favorites-empty" class="list-message" hidden>给吃过的店标个「喜欢」，它就会出现在这里。</p>
+    <ul id="favorites-list" role="list"></ul>
   </dialog>
 
   <dialog id="menu-dialog" aria-labelledby="menu-title">
