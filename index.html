@@ -4,13 +4,13 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#f7f7f6">
-  <meta name="description" content="随机抽一家附近人均 50 元以内的餐厅。">
+  <meta name="description" content="从附近餐厅里随机抽一家，省掉纠结。">
   <title>今天吃什么？</title>
   <link rel="stylesheet" href="./assets/leaflet.css">
-  <link rel="stylesheet" href="./styles.css?v=v14">
-  <script src="./poi.js?v=v14" defer></script>
+  <link rel="stylesheet" href="./styles.css?v=v19">
+  <script src="./poi.js?v=v19" defer></script>
   <script src="./assets/leaflet.js" defer></script>
-  <script src="./app.js?v=v14" type="module"></script>
+  <script src="./app.js?v=v19" type="module"></script>
 </head>
 <body>
   <header class="site-header">
@@ -47,83 +47,17 @@
         <p id="play-streak" class="play-streak"></p>
       </section>
 
-      <section class="filter-panel" id="cravings" aria-label="筛选餐厅">
-        <div class="filter-panel-head">
-          <div class="filter-panel-title">
-            <h2>今天想吃什么</h2>
-            <p>按店名、主打菜和菜单匹配</p>
-          </div>
-          <div class="filter-panel-meta">
-            <button class="text-button" id="open-taste" type="button">设置偏好</button>
-          </div>
-        </div>
-
-        <div class="filter-row" role="group" aria-label="口味">
-          <span class="filter-label">口味</span>
-          <div class="taste-options">
-            <label><input type="radio" name="flavor" value="" checked><span>不限</span></label>
-            <label><input type="radio" name="flavor" value="spicy"><span>辣一点</span></label>
-            <label><input type="radio" name="flavor" value="sour"><span>酸香</span></label>
-            <label><input type="radio" name="flavor" value="mild"><span>清淡</span></label>
-          </div>
-        </div>
-
-        <div class="filter-row" role="group" aria-label="食材">
-          <span class="filter-label">食材</span>
-          <div class="taste-options">
-            <label><input type="radio" name="ingredient" value="" checked><span>不限</span></label>
-            <label><input type="radio" name="ingredient" value="beef"><span>牛肉</span></label>
-            <label><input type="radio" name="ingredient" value="chicken"><span>鸡肉</span></label>
-            <label><input type="radio" name="ingredient" value="pork"><span>猪肉</span></label>
-            <label><input type="radio" name="ingredient" value="seafood"><span>鱼虾</span></label>
-          </div>
-        </div>
-
-        <div class="filter-row" role="group" aria-label="筛选条件">
-          <span class="filter-label">条件</span>
-          <div class="filter-chips">
-            <label class="filter">
-              <span class="filter-symbol currency" aria-hidden="true">¥</span>
-              <span class="sr-only">人均预算</span>
-              <select id="budget">
-                <option value="50">人均 ≤ ¥50</option>
-                <option value="40">人均 ≤ ¥40</option>
-                <option value="30">人均 ≤ ¥30</option>
-                <option value="20">人均 ≤ ¥20</option>
-              </select>
-              <span class="icon chevron" aria-hidden="true">expand_more</span>
-            </label>
-            <div class="filter range" title="以搜索位置为中心的直线距离">
-              <span class="icon filter-symbol" aria-hidden="true">distance</span>
-              <span>1.5 公里内</span>
-            </div>
-            <label class="filter subsidy-switch">
-              <input id="subsidy-only" type="checkbox" role="switch" autocomplete="off">
-              <span>仅抽有餐补</span>
-            </label>
-            <label class="filter subsidy-switch">
-              <input id="unvisited-only" type="checkbox" role="switch" autocomplete="off">
-              <span>只抽待探索</span>
-            </label>
-            <label class="filter subsidy-switch">
-              <input id="challenge-only" type="checkbox" role="switch" autocomplete="off">
-              <span>只抽挑战店</span>
-            </label>
-          </div>
-        </div>
-
-        <div class="filter-row" role="group" aria-label="今天抽哪些店">
-          <span class="filter-label">范围</span>
-          <div class="filter-chips">
-            <span class="pool-status" id="pool-status" role="status">今天抽 0 家 · 名单共 0 家</span>
-            <button class="text-button" id="pick-pool" type="button">换一批</button>
-          </div>
-        </div>
-
-        <div class="filter-foot">
-          <button id="reset-cravings" class="text-button" type="button" hidden>清除口味和食材</button>
-          <button id="manage-subsidies" class="text-button" type="button" disabled>管理餐补门店</button>
-        </div>
+      <section class="filter-bar" aria-label="筛选餐厅">
+        <button class="filter-open" id="open-filter" type="button" aria-haspopup="dialog">
+          <span class="svg-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 7h8M18 7h2M4 12h3M13 12h7M4 17h12"/><circle cx="15" cy="7" r="2.2"/><circle cx="10" cy="12" r="2.2"/><circle cx="19" cy="17" r="2.2"/></svg></span>
+          <span>筛选</span>
+          <span class="filter-badge" id="filter-badge" hidden></span>
+        </button>
+        <p class="filter-summary" id="filter-summary">不限 · 不限</p>
+        <button class="filter-count" id="pick-pool" type="button" aria-haspopup="dialog">
+          <span id="pool-status" role="status">今天抽 0 家</span>
+          <span class="icon chevron" aria-hidden="true">expand_more</span>
+        </button>
       </section>
 
       <div id="mode-switch" class="mode-switch" role="tablist" aria-label="怎么决定">
@@ -270,6 +204,66 @@
     </form>
   </dialog>
 
+
+  <dialog id="filter-dialog" class="filter-dialog" aria-labelledby="filter-title">
+    <section class="filter-panel" id="cravings" aria-label="筛选餐厅">
+      <div class="filter-panel-head">
+        <div class="filter-panel-title">
+          <h2 id="filter-title">今天想吃什么</h2>
+          <p>按口味、食材和条件缩小范围</p>
+        </div>
+        <div class="filter-panel-meta">
+          <button class="text-button" id="open-taste" type="button">设置偏好</button>
+        </div>
+      </div>
+
+      <div class="filter-row" role="group" aria-label="口味">
+        <span class="filter-label">口味</span>
+        <div class="taste-options">
+          <label><input type="radio" name="flavor" value="" checked><span>不限</span></label>
+          <label><input type="radio" name="flavor" value="spicy"><span>辣一点</span></label>
+          <label><input type="radio" name="flavor" value="sour"><span>酸香</span></label>
+          <label><input type="radio" name="flavor" value="mild"><span>清淡</span></label>
+        </div>
+      </div>
+
+      <div class="filter-row" role="group" aria-label="食材">
+        <span class="filter-label">食材</span>
+        <div class="taste-options">
+          <label><input type="radio" name="ingredient" value="" checked><span>不限</span></label>
+          <label><input type="radio" name="ingredient" value="beef"><span>牛肉</span></label>
+          <label><input type="radio" name="ingredient" value="chicken"><span>鸡肉</span></label>
+          <label><input type="radio" name="ingredient" value="pork"><span>猪肉</span></label>
+          <label><input type="radio" name="ingredient" value="seafood"><span>鱼虾</span></label>
+        </div>
+      </div>
+
+      <div class="filter-row" role="group" aria-label="筛选条件">
+        <span class="filter-label">条件</span>
+        <div class="filter-chips">
+          <label class="filter subsidy-switch">
+            <input id="subsidy-only" type="checkbox" role="switch" autocomplete="off">
+            <span>仅抽有餐补</span>
+          </label>
+          <label class="filter subsidy-switch">
+            <input id="unvisited-only" type="checkbox" role="switch" autocomplete="off">
+            <span>只抽待探索</span>
+          </label>
+          <label class="filter subsidy-switch">
+            <input id="challenge-only" type="checkbox" role="switch" autocomplete="off">
+            <span>只抽挑战店</span>
+          </label>
+        </div>
+      </div>
+
+      <div class="filter-foot">
+        <button id="reset-cravings" class="text-button" type="button" hidden>清除口味和食材</button>
+        <button id="manage-subsidies" class="text-button" type="button" disabled>管理餐补门店</button>
+        <button id="filter-done" class="primary" type="button">完成</button>
+      </div>
+    </section>
+  </dialog>
+
   <dialog id="catalog-dialog" aria-labelledby="catalog-title">
     <header class="catalog-heading">
       <h2 id="catalog-title">选择今天要抽的门店</h2>
@@ -292,8 +286,6 @@
         <option value="custom">我添加的</option>
         <option value="subsidized">有餐补</option>
         <option value="menu">有菜单资料</option>
-        <option value="known">人均 ¥50 以内</option>
-        <option value="unknown">待核价</option>
       </select>
     </div>
     <p id="catalog-total" role="status"></p>
@@ -321,7 +313,6 @@
       <p>先搜店名，地址和图片会自动带出来；搜不到再手填。</p>
       <label>门店名称 <input name="name" type="text" maxlength="80" required autofocus></label>
       <label>地址 <input name="address" type="text" maxlength="120" placeholder="街道、门牌号或商场楼层" required></label>
-      <label>人均消费（元） <input name="price" type="number" min="0.01" max="50" step="0.01" inputmode="decimal" placeholder="最高 ¥50" required></label>
       <label>主打菜或口味（选填） <input name="dish" type="text" maxlength="60" placeholder="例如 麻辣牛肉面"></label>
       <label class="add-subsidy"><input name="subsidized" type="checkbox"> 有餐补</label>
       <footer class="catalog-heading-actions">

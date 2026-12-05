@@ -5,7 +5,6 @@ import {
 } from './play.js';
 
 const byId = (id) => document.getElementById(id);
-const budget = byId('budget');
 const featured = byId('featured');
 const list = byId('restaurant-list');
 const restaurantSearch = byId('restaurant-search');
@@ -195,8 +194,8 @@ function loadPool() {
       if (validPrice(saved)) pool.set(id, { price: saved, included: true });
       else if (saved === null) pool.set(id, { price: null, included: false });
       else if (typeof saved?.included === 'boolean'
-        && (validPrice(saved.price) || (!saved.included && saved.price === null))) {
-        pool.set(id, saved);
+        && (validPrice(saved.price) || saved.price === null)) {
+        pool.set(id, { price: saved.price ?? null, included: saved.included });
       }
     }
     return pool;
@@ -210,7 +209,7 @@ function loadCustomRestaurants() {
     const entries = JSON.parse(localStorage.getItem(customStorage));
     return Array.isArray(entries) ? entries.filter((entry) =>
       typeof entry?.id === 'string' && entry.id.startsWith('custom-')
-      && typeof entry.name === 'string' && typeof entry.address === 'string' && validPrice(entry.price)) : [];
+      && typeof entry.name === 'string' && typeof entry.address === 'string') : [];
   } catch {
     return [];
   }
@@ -235,6 +234,11 @@ function saveHidden() {
 
 function validPrice(price) {
   return Number.isFinite(price) && price > 0 && price <= 50;
+}
+
+// 只要有价格就能显示；validPrice 额外限制在预算上限内
+function hasPrice(price) {
+  return Number.isFinite(price) && price > 0;
 }
 
 function loadSubsidies() {
@@ -505,8 +509,8 @@ function isInPool(restaurant) {
 function poolRestaurants() {
   return state.catalog.flatMap((restaurant) => {
     const price = restaurantPrice(restaurant);
-    return isInPool(restaurant) && validPrice(price)
-      ? [{ ...restaurant, price, manualPrice: restaurant.custom || !validPrice(restaurant.price) }] : [];
+    return isInPool(restaurant)
+      ? [{ ...restaurant, price: hasPrice(price) ? price : null, manualPrice: restaurant.custom || !hasPrice(restaurant.price) }] : [];
   });
 }
 
@@ -593,7 +597,6 @@ function selectedRestaurant(matches) {
 function candidates() {
   const keys = activeTasteKeys();
   return poolRestaurants().filter((restaurant) => !state.hidden.has(restaurant.id)
-    && restaurant.price <= Number(budget.value)
     && (restaurant.distance == null || restaurant.distance <= state.radius)
     && (!subsidyOnly.checked || hasSubsidy(restaurant))
     && (!unvisitedOnly.checked || !wasVisited(restaurant))
@@ -613,16 +616,17 @@ function matchingRestaurants(restaurants, query) {
 }
 
 function restaurantDetails(restaurant, includeRating) {
-  const pricePrefix = restaurant.manualPrice ? '自填人均 ¥' : '人均约 ¥';
-  const details = ['<span class="detail price">' + pricePrefix + restaurant.price + '</span>'];
+  const details = [];
   if (restaurant.distance != null) {
     details.push('<span class="detail">' + icon('distance') + distanceLabel(restaurant.distance) + '</span>');
   }
   if (includeRating && restaurant.rating) {
     details.push('<span class="detail rating">' + icon('star') + Number(restaurant.rating).toFixed(1) + '</span>');
   }
+  const badge = subsidyBadge(restaurant);
+  if (!details.length) return badge;
   return '<span class="details">' + details.join('<span class="divider" aria-hidden="true"></span>')
-    + subsidyBadge(restaurant) + '</span>';
+    + badge + '</span>';
 }
 
 function directionsLink(restaurant, { label = '用 Apple 地图步行', className = 'secondary' } = {}) {
@@ -840,11 +844,31 @@ function renderMode() {
   duelPanel.hidden = mode !== 'duel';
 }
 
+function filterSummary() {
+  const picked = (name) => {
+    const checked = cravings.querySelector(`input[name="${name}"]:checked`);
+    return checked?.closest('label')?.textContent.trim() ?? '';
+  };
+  const tastes = [picked('flavor'), picked('ingredient')].filter((text) => text && text !== '不限');
+  const flags = [
+    subsidyOnly.checked ? '有餐补' : '',
+    unvisitedOnly.checked ? '待探索' : '',
+    challengeOnly.checked ? '挑战店' : '',
+  ].filter(Boolean);
+  const items = [...tastes, ...flags];
+  return { text: items.length ? items.join(' · ') : '不限', count: items.length };
+}
+
 function render() {
   const matches = candidates();
   manageSubsidies.disabled = state.catalog.length === 0;
   byId('open-catalog').textContent = `选今天抽哪些`;
-  byId('pool-status').innerHTML = `今天抽 <strong>${matches.length}</strong> 家 · 名单共 ${state.catalog.length} 家`;
+  byId('pool-status').innerHTML = `今天抽 <strong>${matches.length}</strong> 家`;
+  const summary = filterSummary();
+  byId('filter-summary').textContent = summary.text;
+  const badge = byId('filter-badge');
+  badge.hidden = summary.count === 0;
+  badge.textContent = summary.count;
   byId('open-catalog').disabled = state.catalog.length === 0;
   restaurantSearch.disabled = state.catalog.length === 0;
   byId('reset-cravings').hidden = activeTastes().length === 0;
@@ -967,10 +991,6 @@ subsidyOnly.addEventListener('change', () => {
   if (state.origin) render();
 });
 
-budget.addEventListener('change', () => {
-  if (state.origin) render();
-});
-
 cravings.addEventListener('change', (event) => {
   if (!event.target.matches('input[type="radio"]')) return;
   if (state.origin) render();
@@ -1082,8 +1102,7 @@ list.addEventListener('click', (event) => {
     event.stopPropagation();
     const restaurant = state.catalog.find((item) => item.id === outButton.dataset.outPool);
     if (!restaurant) return;
-    const price = restaurantPrice(restaurant);
-    state.pool.set(restaurant.id, { price: validPrice(price) ? price : null, included: false });
+    state.pool.set(restaurant.id, { price: null, included: false });
     savePool();
     if (state.selectedId === restaurant.id) {
       state.selectedId = null;
@@ -1096,8 +1115,7 @@ list.addEventListener('click', (event) => {
   }
   if (event.target.closest('#restore-pool')) {
     for (const restaurant of outOfPoolRestaurants()) {
-      const price = restaurantPrice(restaurant);
-      state.pool.set(restaurant.id, { price: validPrice(price) ? price : null, included: true });
+      state.pool.set(restaurant.id, { price: null, included: true });
     }
     savePool();
     render();
@@ -1200,30 +1218,22 @@ removeDialog.addEventListener('close', () => { removeTarget = null; });
 
 function catalogRow(restaurant, included) {
   const id = escapeHtml(restaurant.id);
-  const price = restaurantPrice(restaurant);
-  const pricePrefix = restaurant.custom || !validPrice(restaurant.price) ? '自填人均 ¥' : '人均约 ¥';
-  const priceLabel = validPrice(price) ? pricePrefix + price : '人均待核价';
   const { appleId, mapAddress } = restaurant.destination;
   const map = appleId
     ? 'https://maps.apple.com/place?' + new URLSearchParams({ 'place-id': appleId })
     : 'https://maps.apple.com/search?' + new URLSearchParams({ query: mapAddress });
-  const pricing = state.pricingId === restaurant.id;
   return `<article class="catalog-row">
     ${restaurantThumbnail(restaurant)}
     <div class="catalog-row-main">
       <a href="${escapeHtml(map)}" target="_blank" rel="noopener noreferrer">${escapeHtml(restaurant.name)}</a> ${subsidyBadge(restaurant)}
       <p>${escapeHtml(restaurant.address)}${restaurant.distance == null ? '' : ' · ' + distanceLabel(restaurant.distance)}</p>
       <div class="catalog-row-details">
-        <p class="${validPrice(price) ? '' : 'catalog-unpriced'}">${priceLabel}</p>
         ${menuButton(restaurant, 'text-button')}
       </div>
     </div>
-    ${pricing ? `<form class="catalog-price" data-id="${id}">
-      <input name="price" type="number" aria-label="人均价格（元）" min="0.01" max="50" step="0.01" placeholder="人均 ¥" required>
-      <button class="primary" type="submit">加入</button>
-    </form>` : `<button type="button" class="secondary catalog-pick ${included ? 'catalog-remove' : ''}" data-pick="${id}">
-      ${included ? '今天不抽' : validPrice(price) ? '今天抽' : '填价加入'}
-    </button>`}
+    <button type="button" class="secondary catalog-pick ${included ? 'catalog-remove' : ''}" data-pick="${id}">
+      ${included ? '今天不抽' : '今天抽'}
+    </button>
   </article>`;
 }
 
@@ -1235,9 +1245,6 @@ function renderCatalog() {
     if (status === 'custom') return restaurant.custom;
     if (status === 'subsidized') return hasSubsidy(restaurant);
     if (status === 'menu') return Boolean(restaurant.menu);
-    const price = restaurantPrice(restaurant);
-    if (status === 'known') return validPrice(price);
-    if (status === 'unknown') return !validPrice(price);
     return true;
   });
   const pages = Math.max(1, Math.ceil(matches.length / catalogPageSize));
@@ -1283,17 +1290,14 @@ addForm.addEventListener('submit', (event) => {
   event.preventDefault();
   const name = addForm.elements.name.value.trim();
   const address = addForm.elements.address.value.trim();
-  const price = addForm.elements.price.valueAsNumber;
   if (!name || !address) {
     const field = !name ? addForm.elements.name : addForm.elements.address;
     field.setCustomValidity(!name ? '请输入门店名称' : '请输入门店地址');
     field.reportValidity();
     return;
   }
-  if (!validPrice(price)) return;
-
   const dish = addForm.elements.dish.value.trim();
-  const entry = { id: 'custom-' + crypto.randomUUID(), name, address, dish, price, subsidized: addForm.elements.subsidized.checked };
+  const entry = { id: 'custom-' + crypto.randomUUID(), name, address, dish, subsidized: addForm.elements.subsidized.checked };
   state.customRestaurants = [...state.customRestaurants, entry];
   try {
     localStorage.setItem(customStorage, JSON.stringify(state.customRestaurants));
@@ -1326,6 +1330,13 @@ function savePool() {
   render();
 }
 
+const filterDialog = byId('filter-dialog');
+byId('open-filter').addEventListener('click', () => {
+  filterDialog.showModal();
+  filterDialog.focus({ preventScroll: true });
+});
+byId('filter-done').addEventListener('click', () => filterDialog.close());
+
 byId('open-catalog').addEventListener('click', openCatalog);
 byId('pick-pool').addEventListener('click', openCatalog);
 for (const control of [catalogSearch, catalogStatus]) {
@@ -1347,28 +1358,17 @@ catalogList.addEventListener('click', (event) => {
   const button = event.target.closest('[data-pick]');
   if (!button) return;
   const restaurant = state.catalog.find((item) => item.id === button.dataset.pick);
-  const price = restaurantPrice(restaurant);
-  if (validPrice(price)) {
-    const included = state.pool.get(restaurant.id)?.included ?? !restaurant.reviewRequired;
-    state.pool.set(restaurant.id, { price, included: !included });
-    savePool();
-    const nextButton = Array.from(catalogList.querySelectorAll('[data-pick]'))
-      .find((item) => item.dataset.pick === restaurant.id);
-    (nextButton ?? catalogStatus).focus({ preventScroll: true });
-  } else {
-    state.pricingId = restaurant.id;
-    renderCatalog();
-    catalogList.querySelector('.catalog-price input')?.focus();
-  }
+  const included = state.pool.get(restaurant.id)?.included ?? !restaurant.reviewRequired;
+  state.pool.set(restaurant.id, { price: null, included: !included });
+  savePool();
+  const nextButton = Array.from(catalogList.querySelectorAll('[data-pick]'))
+    .find((item) => item.dataset.pick === restaurant.id);
+  (nextButton ?? catalogStatus).focus({ preventScroll: true });
 });
 catalogList.addEventListener('submit', (event) => {
   event.preventDefault();
-  const form = event.target;
-  const price = form.elements.price.valueAsNumber;
-  if (!validPrice(price)) return;
-  state.pool.set(form.dataset.id, { price, included: true });
   state.pricingId = null;
-  savePool();
+  renderCatalog();
 });
 
 function visitedAction(restaurant, inMap = false) {
@@ -1879,7 +1879,7 @@ async function loadRestaurants() {
     awardBadges();
     const note = source === 'amap'
       ? '门店来自 Apple 地图和高德地图 · 距离为直线距离'
-      : '门店来自 Apple 地图 · 公开人均参考价来自百度地图 · 距离为直线距离';
+      : '门店来自 Apple 地图 · 距离为直线距离';
     byId('source-note').textContent = [message, note, '晚餐餐补来自 iWork 消费地图', '步行路线由 Apple 地图提供'].filter(Boolean).join(' · ');
     render();
     openVoteFromHash();
@@ -1935,7 +1935,7 @@ function duelCard(restaurant, side) {
   return `<button class="duel-card" type="button" data-duel-pick="${side}">
     ${restaurantThumbnail(restaurant)}
     <span class="duel-name">${escapeHtml(restaurant.name)}</span>
-    <span class="duel-meta">${escapeHtml([restaurant.dish, '人均 ¥' + restaurant.price,
+    <span class="duel-meta">${escapeHtml([restaurant.dish,
       restaurant.distance != null ? distanceLabel(restaurant.distance) : ''].filter(Boolean).join(' · '))}</span>
     ${wasVisited(restaurant) ? '<span class="visit-label is-lit">已点亮</span>' : ''}
   </button>`;
@@ -2032,7 +2032,7 @@ function renderVote(message = '') {
     return `<li><label class="vote-choice${votes && votes === top ? ' is-leading' : ''}">
       <input type="checkbox" value="${escapeHtml(candidate.id)}" ${picks.has(candidate.id) ? 'checked' : ''}>
       <span class="vote-name">${escapeHtml(candidate.name)}</span>
-      <span class="vote-meta">${escapeHtml([candidate.dish, '人均 ¥' + candidate.price].filter(Boolean).join(' · '))}</span>
+      <span class="vote-meta">${escapeHtml([candidate.dish].filter(Boolean).join(' · '))}</span>
       <strong class="vote-count">${votes} 票</strong>
       <span class="vote-bar" style="--share:${room.voters ? votes / room.voters : 0}" aria-hidden="true"></span>
     </label></li>`;
@@ -2158,7 +2158,6 @@ function recapData(offset) {
     top: top && top[1] > 1 ? { name: stores.get(top[0])?.name ?? '一家店', count: top[1] } : null,
     farthest,
     subsidy: known.filter((visit) => hasSubsidy(visit.restaurant)).length,
-    spend: Math.round(known.reduce((sum, visit) => sum + (restaurantPrice(visit.restaurant) || 0), 0)),
     challenges: challengeCount,
     isCurrent: offset === 0,
   };
@@ -2173,7 +2172,6 @@ function recapLines(data) {
     ['回头最多', data.top ? `${data.top.name} · ${data.top.count} 次` : '—'],
     ['最远去了', data.farthest ? `${data.farthest.name} · ${distanceLabel(data.farthest.distance)}` : '—'],
     ['用餐补', `${data.subsidy} 次`],
-    ['人均估算合计', data.spend ? `¥${data.spend}` : '—'],
     ['完成挑战', `${data.challenges} 次`],
   ];
 }
