@@ -17,6 +17,7 @@ const manageSubsidies = byId('manage-subsidies');
 const subsidyStorage = 'food-lottery-subsidies';
 const poolStorage = 'food-lottery-pool';
 const customStorage = 'food-lottery-custom-restaurants';
+const hiddenStorage = 'food-lottery-hidden';
 const catalogDialog = byId('catalog-dialog');
 const catalogList = byId('catalog-list');
 const catalogSearch = byId('catalog-search');
@@ -215,6 +216,23 @@ function loadCustomRestaurants() {
   }
 }
 
+function loadHidden() {
+  try {
+    const ids = JSON.parse(localStorage.getItem(hiddenStorage));
+    return new Set(Array.isArray(ids) ? ids.filter((id) => typeof id === 'string') : []);
+  } catch {
+    return new Set();
+  }
+}
+
+function saveHidden() {
+  try {
+    localStorage.setItem(hiddenStorage, JSON.stringify([...state.hidden]));
+  } catch {
+    // Falls back to session-only memory when storage is blocked.
+  }
+}
+
 function validPrice(price) {
   return Number.isFinite(price) && price > 0 && price <= 50;
 }
@@ -236,6 +254,7 @@ const state = {
   radius: 1500,
   catalog: [],
   customRestaurants: loadCustomRestaurants(),
+  hidden: loadHidden(),
   pool: loadPool(),
   catalogPage: 0,
   pricingId: null,
@@ -563,7 +582,8 @@ function selectedRestaurant(matches) {
 
 function candidates() {
   const keys = activeTasteKeys();
-  return poolRestaurants().filter((restaurant) => restaurant.price <= Number(budget.value)
+  return poolRestaurants().filter((restaurant) => !state.hidden.has(restaurant.id)
+    && restaurant.price <= Number(budget.value)
     && (restaurant.distance == null || restaurant.distance <= state.radius)
     && (!subsidyOnly.checked || hasSubsidy(restaurant))
     && (!unvisitedOnly.checked || !wasVisited(restaurant))
@@ -729,6 +749,7 @@ function renderFeatured(matches) {
         ${restaurant && !blind && wasVisited(restaurant) ? repeatVisitButton(restaurant) : ''}
         ${!matches.length && subsidyOnly.checked && poolRestaurants().length
           ? '<button class="secondary" type="button" data-manage-subsidies>管理餐补门店</button>' : ''}
+        ${restaurant && !blind ? '<button class="text-button result-remove" type="button" data-remove-result>移除这家店</button>' : ''}
         ${!matches.length ? '<button class="secondary" type="button" data-open-catalog>筛选门店</button>' : ''}
       </div>
       ${state.origin ? `<p class="draw-quota">${quota}</p>` : ''}
@@ -765,11 +786,14 @@ function renderList(matches) {
     list.innerHTML = '<p class="list-message">没有找到匹配的店名或菜品。</p>';
     return;
   }
+  const hiddenCount = state.catalog.filter((restaurant) => state.hidden.has(restaurant.id)).length;
   list.innerHTML = visible.map((restaurant) => {
     const cuisine = cuisineOf(restaurant);
     const tags = tasteTagsOf(restaurant);
     return `
     <article>
+      <button class="remove-restaurant" type="button" data-remove="${escapeHtml(restaurant.id)}"
+        aria-label="移除 ${escapeHtml(restaurant.name)}" title="移除这家店">✕</button>
       <button class="restaurant-button" type="button" data-id="${escapeHtml(restaurant.id)}"
         aria-pressed="${restaurant.id === state.selectedId && state.revealed}">
         <span class="restaurant-body">
@@ -782,7 +806,9 @@ function renderList(matches) {
       </button>
       ${menuButton(restaurant, 'text-button candidate-menu')}
     </article>`;
-  }).join('');
+  }).join('') + (hiddenCount && !restaurantSearch.value.trim()
+    ? `<p class="restore-hidden">已移除 ${hiddenCount} 家门店 · <button type="button" id="restore-hidden">全部恢复</button></p>`
+    : '');
 }
 
 function render() {
@@ -889,6 +915,7 @@ featured.addEventListener('click', (event) => {
   }
   if (event.target.closest('[data-manage-subsidies]')) openSubsidyDialog();
   if (event.target.closest('[data-open-catalog]')) openCatalog();
+  if (event.target.closest('[data-remove-result]')) askRemove(selectedRestaurant(candidates()));
 });
 
 manageSubsidies.addEventListener('click', openSubsidyDialog);
@@ -1013,6 +1040,19 @@ for (const button of document.querySelectorAll('[data-step-close]')) {
 restaurantSearch.addEventListener('input', () => renderList(candidates()));
 
 list.addEventListener('click', (event) => {
+  const removeButton = event.target.closest('[data-remove]');
+  if (removeButton) {
+    event.stopPropagation();
+    askRemove(state.catalog.find((item) => item.id === removeButton.dataset.remove));
+    return;
+  }
+  if (event.target.closest('#restore-hidden')) {
+    state.hidden.clear();
+    saveHidden();
+    render();
+    byId('visit-feedback').textContent = '已恢复全部移除的门店。';
+    return;
+  }
   const button = event.target.closest('button[data-id]');
   if (!button) return;
   state.selectedId = button.dataset.id;
@@ -1023,6 +1063,82 @@ list.addEventListener('click', (event) => {
   featured.scrollIntoView({ block: 'nearest' });
   byId('draw').focus({ preventScroll: true });
 });
+
+const removeDialog = byId('remove-dialog');
+let removeTarget = null;
+
+function isOwnRestaurant(restaurant) {
+  if (String(restaurant.id).startsWith('custom-')) return true;
+  try {
+    const pois = JSON.parse(localStorage.getItem('food-lottery-poi-restaurants') || '[]');
+    return Array.isArray(pois) && pois.some((poi) => poi.id === restaurant.id || poi.name === restaurant.name);
+  } catch {
+    return false;
+  }
+}
+
+function askRemove(restaurant) {
+  if (!restaurant) return;
+  removeTarget = restaurant;
+  const own = isOwnRestaurant(restaurant);
+  byId('remove-name').textContent = restaurant.name;
+  byId('remove-note').textContent = own
+    ? '这是你自己添加的门店，删除后会从名单里彻底消失，需要重新添加。'
+    : '会从抽签候选和名单里移走，之后可以在候选列表底部点「全部恢复」找回来。';
+  byId('remove-confirm').textContent = own ? '删除' : '移除';
+  removeDialog.showModal();
+  removeDialog.focus();
+}
+
+function dropRestaurant(restaurant) {
+  const own = isOwnRestaurant(restaurant);
+  state.pool.delete(restaurant.id);
+  savePool();
+  if (own) {
+    // 自己加的门店：从名单和本地存储里彻底删掉。
+    if (String(restaurant.id).startsWith('custom-')) {
+      state.customRestaurants = state.customRestaurants
+        .filter((entry) => entry.id !== restaurant.id && entry.name !== restaurant.name);
+      try {
+        localStorage.setItem(customStorage, JSON.stringify(state.customRestaurants));
+      } catch {
+        // Keeps the in-memory list when storage is blocked.
+      }
+    }
+    try {
+      const pois = JSON.parse(localStorage.getItem('food-lottery-poi-restaurants') || '[]');
+      if (Array.isArray(pois)) {
+        const next = pois.filter((poi) => poi.id !== restaurant.id && poi.name !== restaurant.name);
+        if (next.length !== pois.length) localStorage.setItem('food-lottery-poi-restaurants', JSON.stringify(next));
+      }
+    } catch {
+      // Ignore unreadable search cache.
+    }
+    state.catalog = state.catalog.filter((item) => item.id !== restaurant.id);
+    state.hidden.delete(restaurant.id);
+  } else {
+    // 内置门店：只藏起来，随时能恢复。
+    state.hidden.add(restaurant.id);
+  }
+  if (state.selectedId === restaurant.id) {
+    state.selectedId = null;
+    state.resultType = '';
+    state.revealed = true;
+  }
+  saveHidden();
+  render();
+  byId('visit-feedback').textContent = own
+    ? `${restaurant.name} 已删除。`
+    : `${restaurant.name} 已从候选移除，可在列表底部恢复。`;
+}
+
+byId('remove-cancel').addEventListener('click', () => removeDialog.close());
+byId('remove-confirm').addEventListener('click', () => {
+  const target = removeTarget;
+  removeDialog.close();
+  if (target) dropRestaurant(target);
+});
+removeDialog.addEventListener('close', () => { removeTarget = null; });
 
 function catalogRow(restaurant, included) {
   const id = escapeHtml(restaurant.id);
@@ -1461,8 +1577,8 @@ function renderMap() {
   byId('map-list-title').textContent = state.mapGroup ? '这组门店' : '附近门店';
   const unplaced = visible.filter((restaurant) => !restaurant.destination.location).length;
   byId('map-result-count').textContent = `${visible.length} 家门店` + (unplaced ? ` · ${unplaced} 家暂无坐标` : '');
-  byId('map-more').hidden = visible.length <= state.mapLimit;
-  mapList.innerHTML = visible.length ? visible.slice(0, state.mapLimit).map((restaurant) => {
+  byId('map-more').hidden = true;
+  mapList.innerHTML = visible.length ? visible.map((restaurant) => {
     const id = visitId(restaurant);
     return `<button class="map-row" data-map-restaurant="${escapeHtml(id)}" type="button" aria-pressed="${id === state.mapSelectedId}">
       <span class="map-row-name">${escapeHtml(restaurant.name)}</span>

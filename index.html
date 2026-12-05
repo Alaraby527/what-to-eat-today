@@ -7,10 +7,10 @@
   <meta name="description" content="随机抽一家附近人均 50 元以内的餐厅。">
   <title>今天吃什么？</title>
   <link rel="stylesheet" href="./assets/leaflet.css">
-  <link rel="stylesheet" href="./styles.css?v=v8">
-  <script src="./poi.js?v=v8" defer></script>
+  <link rel="stylesheet" href="./styles.css?v=v10">
+  <script src="./poi.js?v=v10" defer></script>
   <script src="./assets/leaflet.js" defer></script>
-  <script src="./app.js?v=v8" type="module"></script>
+  <script src="./app.js?v=v10" type="module"></script>
 </head>
 <body>
   <header class="site-header">
@@ -271,6 +271,16 @@
       <span id="catalog-page"></span>
       <button id="catalog-next" type="button" class="secondary">下一页</button>
     </div>
+  </dialog>
+
+  <dialog id="remove-dialog" aria-labelledby="remove-title" aria-describedby="remove-note">
+    <h2 id="remove-title">移除这家店？</h2>
+    <p id="remove-name" class="remove-name"></p>
+    <p id="remove-note" class="remove-note"></p>
+    <footer class="catalog-heading-actions">
+      <button id="remove-cancel" class="secondary" type="button">取消</button>
+      <button id="remove-confirm" class="primary" type="button">移除</button>
+    </footer>
   </dialog>
 
   <dialog id="add-restaurant-dialog" aria-labelledby="add-restaurant-title">

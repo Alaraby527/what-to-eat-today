@@ -962,7 +962,7 @@ body { background: var(--canvas); }
 .list-message { border-color: rgba(28, 28, 26, .14); border-radius: 18px; }
 .section-heading h2 { font-size: 18px; }
 
-#subsidy-dialog, #catalog-dialog, #add-restaurant-dialog, #menu-dialog, #favorites-dialog, #review-dialog, .play-dialog {
+#subsidy-dialog, #catalog-dialog, #add-restaurant-dialog, #menu-dialog, #favorites-dialog, #review-dialog, #remove-dialog, .play-dialog {
   border: 0; border-radius: 26px; background: var(--canvas); box-shadow: 0 30px 80px rgba(26, 26, 25, .28);
 }
 .footer { border-top-color: rgba(28, 28, 26, .1); }
@@ -1049,4 +1049,63 @@ body { background: var(--canvas); }
   .section-heading { gap: 8px; }
   .section-heading h2 { flex: 1 1 100%; margin-bottom: 2px; }
   .quick-add, .section-heading #open-catalog { flex: 1 1 0; min-height: 38px; font-size: 12.5px; padding-inline: 8px; }
+}
+
+/* 候选卡移除入口 */
+#restaurant-list article { position: relative; }
+.remove-restaurant {
+  position: absolute;
+  top: 9px;
+  right: 9px;
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, .92);
+  color: var(--faint);
+  font-size: 12px;
+  line-height: 1;
+  box-shadow: 0 0 0 1px rgba(28, 28, 26, .07);
+  cursor: pointer;
+  transition: color var(--t-fast), background var(--t-fast);
+}
+.remove-restaurant:hover,
+.remove-restaurant:focus-visible { color: var(--ink); background: #fff; }
+.restore-hidden { display: flex; align-items: center; justify-content: center; gap: 4px; margin: 14px 0 0; color: var(--muted); font-size: 12.5px; }
+.restore-hidden button { padding: 0; border: 0; background: none; color: var(--ink); font-size: 12.5px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.remove-name { font-weight: 600; }
+.remove-note { margin-top: 6px; color: var(--muted); font-size: 13px; line-height: 1.65; }
+.featured-actions .result-remove { grid-column: 1 / -1; justify-self: start; margin-top: 2px; color: var(--muted); font-size: 12.5px; }
+@media (max-width: 700px) {
+  .remove-restaurant { width: 26px; height: 26px; top: 7px; right: 7px; }
+}
+
+#remove-dialog { width: min(400px, calc(100% - 32px)); padding: 24px; }
+#remove-dialog h2 { font-size: 19px; font-weight: 700; letter-spacing: -.02em; }
+#remove-dialog .remove-name { margin-top: 10px; color: var(--ink); font-size: 14px; }
+#remove-dialog .catalog-heading-actions { margin-top: 20px; }
+#remove-dialog:focus, #remove-dialog:focus-visible { outline: none; }
+
+/* 地图附近门店：固定高度，列表内部滚动，不再分页追加 */
+#map-list {
+  max-height: min(54vh, 430px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-right: 4px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(28, 28, 26, .18) transparent;
+}
+#map-list::-webkit-scrollbar { width: 6px; }
+#map-list::-webkit-scrollbar-thumb { border-radius: 999px; background: rgba(28, 28, 26, .16); }
+#map-list::-webkit-scrollbar-track { background: transparent; }
+@media (max-width: 700px) {
+  #map-list { max-height: 46vh; }
+}
+#map-list {
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 14px), rgba(0, 0, 0, .2));
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 14px), rgba(0, 0, 0, .2));
 }
