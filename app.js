@@ -79,21 +79,31 @@ const achievementBadges = [
   { id: 'challenges', icon: 'target', title: '挑战达人', count: 5, unit: '次', rule: '完成 5 次每日挑战' },
   { id: 'area', icon: 'crown', title: '街区制霸', count: 1, unit: '处', rule: '点亮一条街或一个商场里的全部门店（至少 3 家）' },
 ];
-const cuisineNames = ['川菜', '湘菜', '粤菜', '本帮菜', '云南菜', '贵州菜', '西北菜', '日料', '韩餐', '泰餐', '越南菜', '意餐'];
-const cuisinePatterns = [
-  /川菜|川味|四川菜|重庆小面/,
-  /湘菜|湘味|湖南(?:小饭店|菜|小炒)/,
-  /粤菜|粤味|广式|港式|潮汕/,
-  /本帮|沪菜|上海菜/,
-  /云南(?:菜|米线|小锅|铜锅|生烫)|滇菜/,
-  /贵州(?:菜|酸汤)|黔菜/,
-  /西北菜|新疆菜|兰州(?:牛肉面|拉面)|陕西(?:菜|手工面)/,
-  /日料|日式|日本料理/,
-  /韩餐|韩式|韩国料理/,
-  /泰餐|泰式|泰国料理/,
-  /越南菜|越式|越南(?:河粉|料理)/,
-  /意大利菜|意大利料理|意式/,
+// 菜系 → 口味档案：先按菜系给门店定调，菜品名再来修正。
+// flavors 对应「辣一点 / 酸香 / 清淡」三个筛选维度。
+const cuisineProfiles = [
+  { name: '螺蛳粉', test: /螺蛳粉|柳州|桂林米粉/, tastes: ['咸辣', '酸笋'], flavors: ['spicy', 'sour'] },
+  { name: '川渝', test: /川菜|川味|四川|重庆|冒菜|麻辣香锅|麻辣烫|成都|小面|椒麻|钵钵鸡/, tastes: ['辣'], flavors: ['spicy'] },
+  { name: '湘菜', test: /湘菜|湘味|湖南/, tastes: ['辣'], flavors: ['spicy'] },
+  { name: '贵州', test: /贵州|酸汤|黔菜/, tastes: ['酸辣'], flavors: ['spicy', 'sour'] },
+  { name: '云南', test: /云南|滇菜|铜锅|小锅米线|生烫/, tastes: ['咸鲜', '微辣'], flavors: ['spicy'] },
+  { name: '韩餐', test: /韩式|韩国|石锅拌饭|拌饭|部队锅|冷面/, tastes: ['甜辣'], flavors: ['spicy'] },
+  { name: '泰餐', test: /泰式|泰国|冬阴功/, tastes: ['酸辣'], flavors: ['spicy', 'sour'] },
+  { name: '越南菜', test: /越南|越式|河粉/, tastes: ['清淡'], flavors: ['mild', 'sour'] },
+  { name: '闽南', test: /闽|福建|厦门|沙茶|福州|莆田/, tastes: ['清淡'], flavors: ['mild'] },
+  { name: '粤港', test: /粤菜|粤味|广式|港式|潮汕|烧腊|叉烧|猪脚饭|隆江|煲仔/, tastes: ['咸鲜'], flavors: ['mild'] },
+  { name: '本帮江浙', test: /本帮|沪菜|上海菜|苏式|杭帮|小笼|生煎|馄饨|云饺|点心|粥/, tastes: ['清淡'], flavors: ['mild'] },
+  { name: '日料', test: /日式|日料|日本料理|味千|牛丼|咖喱|寿司|天妇罗/, tastes: ['咸鲜'], flavors: ['mild'] },
+  { name: '西北', test: /西北菜|兰州|陕西|新疆|肉夹馍|手工面|羊肉泡馍|大盘鸡/, tastes: ['咸香'], flavors: [] },
+  { name: '意式', test: /意式|意大利|意面|萨莉亚/, tastes: ['咸香'], flavors: [] },
+  { name: '轻食', test: /谷物|轻食|沙拉|健康餐|减脂/, tastes: ['清淡'], flavors: ['mild'] },
+  { name: '西式快餐', test: /汉堡|炸鸡|三明治|麦当劳|肯德基|汉堡王|SUBWAY|赛百味|塔斯汀|华莱士|Popeyes/, tastes: ['咸香'], flavors: [] },
+  { name: '中式简餐', test: /小碗菜|简餐|快餐|套餐|家常|老乡鸡|大米先生|老娘舅|永和|新食代/, tastes: ['咸鲜'], flavors: [] },
+  { name: '炒饭', test: /炒饭/, tastes: ['咸香'], flavors: [] },
+  { name: '火锅', test: /火锅|呷哺/, tastes: ['咸鲜'], flavors: ['mild'] },
+  { name: '粉面', test: /米线|米粉|捞面|面馆|牛肉面|手工粉|云吞|拌面|蒸饺|沙县|饺子|面$|粉$/, tastes: ['咸鲜'], flavors: [] },
 ];
+const cuisineNames = cuisineProfiles.map((profile) => profile.name);
 const tastePatterns = {
   spicy: /(?<![不无免])辣|椒麻|花椒|藤椒|泡椒|剁椒|小米椒|冒菜|重庆小面|川菜|川味|湘菜/,
   sour: /酸汤|酸菜|酸辣|醋溜|柠檬|泡椒/,
@@ -481,6 +491,11 @@ function activeTastes() {
   return Array.from(cravings.querySelectorAll('input:checked'), (input) => tastePatterns[input.value]).filter(Boolean);
 }
 
+function activeTasteKeys() {
+  return Array.from(cravings.querySelectorAll('input:checked'), (input) => input.value)
+    .filter((value) => value && tastePatterns[value]);
+}
+
 function tasteEvidence(restaurant, patterns) {
   const dishes = restaurant.menu?.items?.map((item) => item.name) ?? [];
   const texts = [restaurant.dish, ...dishes,
@@ -512,9 +527,31 @@ function uniqueLocations(restaurants) {
   return [...new Map(restaurants.toReversed().map((restaurant) => [visitId(restaurant), restaurant])).values()].reverse();
 }
 
-function cuisineOf(restaurant) {
+function cuisineProfile(restaurant) {
   const text = [restaurant.name.split(/[（(]/, 1)[0], restaurant.dish, restaurant.category].filter(Boolean).join(' ');
-  return cuisineNames[cuisinePatterns.findIndex((pattern) => pattern.test(text))] ?? null;
+  return cuisineProfiles.find((profile) => profile.test.test(text)) ?? null;
+}
+
+function cuisineOf(restaurant) {
+  return cuisineProfile(restaurant)?.name ?? null;
+}
+
+function tasteTagsOf(restaurant) {
+  const profile = cuisineProfile(restaurant);
+  if (!profile) return [];
+  const tags = [...profile.tastes];
+  // 菜系不辣但菜单里有辣菜：补一条「可选辣」，让标签和筛选口径一致。
+  if (!tags.some((tag) => tag.includes('辣')) && tasteEvidence(restaurant, [tastePatterns.spicy])[0]) {
+    tags.push('可选辣');
+  }
+  return tags;
+}
+
+function tasteHit(restaurant, key) {
+  const profile = cuisineProfile(restaurant);
+  if (!profile) return Boolean(tasteEvidence(restaurant, [tastePatterns[key]])[0]);
+  if (profile.flavors.includes(key)) return true;
+  return key === 'spicy' && tasteTagsOf(restaurant).some((tag) => tag.includes('辣'));
 }
 
 function selectedRestaurant(matches) {
@@ -525,14 +562,14 @@ function selectedRestaurant(matches) {
 }
 
 function candidates() {
-  const patterns = activeTastes();
+  const keys = activeTasteKeys();
   return poolRestaurants().filter((restaurant) => restaurant.price <= Number(budget.value)
     && (restaurant.distance == null || restaurant.distance <= state.radius)
     && (!subsidyOnly.checked || hasSubsidy(restaurant))
     && (!unvisitedOnly.checked || !wasVisited(restaurant))
     && !state.daily.vetoes.includes(restaurant.id)
     && (!challengeOnly.checked || currentChallenge().eligible(restaurant, challengeContext))
-    && (!patterns.length || tasteEvidence(restaurant, patterns).every(Boolean)));
+    && (!keys.length || keys.every((key) => tasteHit(restaurant, key))));
 }
 
 function matchingRestaurants(restaurants, query) {
@@ -650,6 +687,7 @@ function renderFeatured(matches) {
   const blind = Boolean(restaurant) && !state.revealed;
   const remaining = maxDraws - state.daily.draws;
   const cuisine = restaurant && cuisineOf(restaurant);
+  const cuisineTags = restaurant ? tasteTagsOf(restaurant) : [];
   let title = restaurant ? escapeHtml(restaurant.name) : '今天吃什么，抽一签';
   let description = restaurant
     ? [...new Set([restaurant.dish, restaurant.category, restaurant.address].filter(Boolean))].join(' · ')
@@ -677,6 +715,7 @@ function renderFeatured(matches) {
       ${restaurant ? '<span class="result-label">' + icon('casino') + escapeHtml(blind ? '盲盒' : state.resultType) + '</span>' : ''}
       <h2>${title}</h2>
       <p class="featured-address">${escapeHtml(description)}</p>
+      ${restaurant && !blind && cuisine ? '<p class="cuisine-chip featured-cuisine">' + escapeHtml(cuisine) + ' · ' + escapeHtml(cuisineTags.join(' / ')) + '</p>' : ''}
       ${evidence ? '<p class="taste-match">' + escapeHtml(evidence) + '</p>' : ''}
       ${restaurant ? restaurantDetails(restaurant, !blind) : ''}
       ${restaurant && !blind ? sourceLinks(restaurant) : ''}
@@ -726,20 +765,24 @@ function renderList(matches) {
     list.innerHTML = '<p class="list-message">没有找到匹配的店名或菜品。</p>';
     return;
   }
-  list.innerHTML = visible.map((restaurant) => `
+  list.innerHTML = visible.map((restaurant) => {
+    const cuisine = cuisineOf(restaurant);
+    const tags = tasteTagsOf(restaurant);
+    return `
     <article>
       <button class="restaurant-button" type="button" data-id="${escapeHtml(restaurant.id)}"
         aria-pressed="${restaurant.id === state.selectedId && state.revealed}">
         <span class="restaurant-body">
           <span class="restaurant-name">${escapeHtml(restaurant.name)}</span>
           ${restaurant.dish ? '<span class="restaurant-dish">' + escapeHtml(restaurant.dish) + '</span>' : ''}
-          ${activeTastes().length ? '<span class="taste-match">' + escapeHtml(tasteMatchLabel(restaurant)) + '</span>' : ''}
+          ${cuisine ? '<span class="cuisine-chip">' + escapeHtml(cuisine) + ' · ' + escapeHtml(tags.join(' / ')) + '</span>' : ''}
           ${restaurantDetails(restaurant, false)}
         </span>
         ${restaurantThumbnail(restaurant)}
       </button>
       ${menuButton(restaurant, 'text-button candidate-menu')}
-    </article>`).join('');
+    </article>`;
+  }).join('');
 }
 
 function render() {
@@ -1047,12 +1090,15 @@ function customRestaurant({ id, name, address, dish, price, subsidized }) {
   };
 }
 
-byId('add-restaurant').addEventListener('click', () => {
+function openAddRestaurant() {
   addForm.reset();
   addForm.elements.name.setCustomValidity('');
   addForm.elements.address.setCustomValidity('');
   addDialog.showModal();
-});
+}
+
+byId('add-restaurant').addEventListener('click', openAddRestaurant);
+byId('quick-add').addEventListener('click', openAddRestaurant);
 
 for (const field of [addForm.elements.name, addForm.elements.address]) {
   field.addEventListener('input', () => field.setCustomValidity(''));
@@ -1081,13 +1127,18 @@ addForm.addEventListener('submit', (event) => {
     catalogDialog.querySelector('.catalog-intro').textContent = '当前浏览器无法保存名单，新增门店在此页面打开期间有效。';
   }
   state.catalog.unshift(customRestaurant(entry));
-  catalogSearch.value = '';
-  catalogStatus.value = 'custom';
-  state.catalogPage = 0;
   state.pricingId = null;
   addDialog.close();
-  renderCatalog();
-  catalogList.scrollTop = 0;
+  if (catalogDialog.open) {
+    catalogSearch.value = '';
+    catalogStatus.value = 'custom';
+    state.catalogPage = 0;
+    renderCatalog();
+    catalogList.scrollTop = 0;
+  } else {
+    const feedback = byId('visit-feedback');
+    if (feedback) feedback.textContent = `${name} 已加入抽签池，就在候选最上面。`;
+  }
   render();
 });
 

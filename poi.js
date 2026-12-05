@@ -5,7 +5,7 @@
 (() => {
   'use strict';
 
-  const AMAP_KEY = '';                       // 留空则由页面里填一次并记住
+  const AMAP_KEY = 'c7fc8e16aa855fcf58c1f2cfe4f1566a'; // 内置的高德 Web 服务 Key（勿外传）
   const KEY_STORE = 'food-lottery-amap-key';
   const POI_STORE = 'food-lottery-poi-restaurants';
   const ORIGIN = '121.513074,31.306089';     // 创智天地 10 号楼
@@ -250,18 +250,9 @@
   }
 
   function showKeyPanel() {
+    // Key 内置在文件顶部，正常不会走到这里；保底只提示手填，不引导用户去申请。
     clearList();
-    setStatus('');
-    list.innerHTML = `<li class="poi-key">
-      <p>要先领一个高德 Key，免费，领一次以后都只输店名。</p>
-      <ol>
-        <li>打开 lbs.amap.com，注册并登录</li>
-        <li>控制台 → 应用管理 → 创建应用 → 添加 Key，服务平台选「Web 服务」</li>
-        <li>把那一串 Key 粘到下面</li>
-      </ol>
-      <input id="poi-key-input" type="text" placeholder="粘贴高德 Key" autocomplete="off" spellcheck="false">
-      <button type="button" class="secondary" id="poi-key-save">保存 Key</button>
-    </li>`;
+    setStatus('门店搜索暂时不可用，直接手填店名和地址也一样能加。');
   }
 
   function fill(poi) {
