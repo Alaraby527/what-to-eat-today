@@ -1109,3 +1109,103 @@ body { background: var(--canvas); }
   mask-image: linear-gradient(to bottom, #000 calc(100% - 14px), rgba(0, 0, 0, .2));
   -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 14px), rgba(0, 0, 0, .2));
 }
+
+/* v11 · 玩法选择器：抽签 / 盲盒 / 淘汰赛 同级 */
+.mode-switch {
+  display: flex;
+  gap: 4px;
+  margin: 20px 0 12px;
+  padding: 4px;
+  border-radius: 999px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+.mode-switch button {
+  flex: 1 1 0;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 11px 12px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background var(--t-fast) var(--ease), color var(--t-fast) var(--ease);
+}
+.mode-switch button .icon { font-size: 18px; color: var(--faint); transition: color var(--t-fast) var(--ease); }
+.mode-switch button:hover { background: var(--surface-2); color: var(--ink); }
+.mode-switch button:hover .icon { color: var(--ink); }
+.mode-switch button[aria-selected="true"] { background: #171716; color: #fff; }
+.mode-switch button[aria-selected="true"] .icon { color: var(--accent); }
+.mode-switch button:disabled { opacity: .38; cursor: not-allowed; }
+.mode-switch button:disabled:hover { background: transparent; color: var(--muted); }
+
+#featured[hidden], #duel-panel[hidden] { display: none; }
+
+.duel-panel {
+  display: grid;
+  gap: 0;
+  padding: 26px clamp(20px, 3.2vw, 34px) 30px;
+  border-radius: var(--radius-card);
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+.duel-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+.duel-head h2 { margin-top: 12px; font-size: clamp(22px, 2.8vw, 30px); font-weight: 700; letter-spacing: -.03em; line-height: 1.2; }
+.duel-round { margin-top: 7px; color: var(--muted); font-size: 13px; }
+.duel-head .secondary { flex: none; min-height: 38px; }
+.duel-intro { margin-top: 16px; color: var(--muted); font-size: 14px; line-height: 1.62; }
+.duel-panel .duel-cards { margin-top: 20px; }
+
+@media (max-width: 700px) {
+  .mode-switch { margin: 16px 0 10px; gap: 3px; }
+  .mode-switch button { padding: 10px 6px; font-size: 13px; gap: 5px; }
+  .mode-switch button .icon { font-size: 17px; }
+  .duel-panel { padding: 20px 18px 24px; }
+  .duel-head { flex-direction: column; align-items: stretch; }
+  .duel-head .secondary { align-self: flex-start; }
+}
+
+/* v11 · 黑胶囊上的焦点环改用琥珀，避免黑描黑 */
+.primary:focus-visible { outline-color: var(--accent); outline-offset: 3px; }
+/* v11 · 盲盒封面问号加深，保证在琥珀底上的对比 */
+.featured-cover.cover-blind { --cover-ink: rgba(28, 28, 26, .72); }
+
+/* v12 · 抽签候选列表改为固定高度内滚动 */
+#restaurant-list {
+  max-height: min(56vh, 660px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-right: 4px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(28, 28, 26, .16) transparent;
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 16px), transparent);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 16px), transparent);
+}
+#restaurant-list::-webkit-scrollbar { width: 6px; }
+#restaurant-list::-webkit-scrollbar-thumb { border-radius: 999px; background: rgba(28, 28, 26, .16); }
+#restaurant-list::-webkit-scrollbar-track { background: transparent; }
+
+/* v12 · 地图门店行加缩略图，三列排布 */
+.map-row {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px 10px;
+  padding: 8px 10px;
+}
+.map-row .thumbnail-cover { width: 46px; height: 46px; border-radius: 12px; }
+.map-row-text { display: grid; gap: 3px; min-width: 0; }
+.map-row-address { grid-column: auto; }
+.map-row .visit-label { align-self: center; }
+
+@media (max-width: 700px) {
+  #restaurant-list { max-height: 58vh; }
+  .map-row .thumbnail-cover { width: 44px; height: 44px; border-radius: 11px; }
+}

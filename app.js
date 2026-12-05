@@ -31,10 +31,10 @@ const addForm = byId('add-restaurant-form');
 const cravings = byId('cravings');
 const unvisitedOnly = byId('unvisited-only');
 const challengeOnly = byId('challenge-only');
-const duelDialog = byId('duel-dialog');
+const duelPanel = byId('duel-panel');
 const voteDialog = byId('vote-dialog');
 const recapDialog = byId('recap-dialog');
-const blindMode = byId('blind-mode');
+const modeSwitch = byId('mode-switch');
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const stickyResults = new Set(['淘汰赛冠军', '投票结果']);
 const voterStorage = 'food-lottery-voter';
@@ -260,6 +260,7 @@ const state = {
   pricingId: null,
   selectedId: null,
   resultType: '',
+  mode: 'draw',
   subsidyCheckedOn: null,
   subsidyOverrides: loadSubsidies(),
   chosenDishes: loadDishes(),
@@ -705,21 +706,22 @@ function noCandidatesMessage() {
 function renderFeatured(matches) {
   const restaurant = selectedRestaurant(matches);
   const blind = Boolean(restaurant) && !state.revealed;
+  const blindMode = state.mode === 'blind';
   const remaining = maxDraws - state.daily.draws;
   const cuisine = restaurant && cuisineOf(restaurant);
   const cuisineTags = restaurant ? tasteTagsOf(restaurant) : [];
-  let title = restaurant ? escapeHtml(restaurant.name) : '今天吃什么，抽一签';
+  let title = restaurant ? escapeHtml(restaurant.name) : (blindMode ? '抽一个盲盒' : '今天吃什么，抽一签');
   let description = restaurant
     ? [...new Set([restaurant.dish, restaurant.category, restaurant.address].filter(Boolean))].join(' · ')
-    : '抽一家附近餐厅，决定今天吃什么。';
+    : (blindMode ? '不放店名，抽中先看线索，猜够了再揭晓。' : '抽一家附近餐厅，决定今天吃什么。');
   if (blind) {
     title = '盲盒已抽出';
     description = cuisine ? `线索：${cuisine}，看看价格和距离再揭晓。` : '线索只有价格和距离，猜猜是哪家。';
   }
   if (!matches.length && !restaurant) description = noCandidatesMessage();
   const fromDraw = restaurant && state.resultType === '抽签结果';
-  let label = fromDraw ? '再抽一签' : '抽一签';
-  if (remaining <= 0) label = '今天的签抽完了';
+  let label = fromDraw ? (blindMode ? '再抽一个' : '再抽一签') : (blindMode ? '抽个盲盒' : '抽一签');
+  if (remaining <= 0) label = blindMode ? '今天的盲盒抽完了' : '今天的签抽完了';
   const evidence = restaurant && !blind && tasteMatchLabel(restaurant);
   const canVeto = fromDraw && state.daily.vetoes.length < maxVetoes && matches.length > 1;
   const cover = blind
@@ -770,7 +772,7 @@ function renderPlay(matches) {
   byId('play-streak').innerHTML = streak.current
     ? svgIcon('flame', 'streak-icon') + `连续 ${streak.current} 个工作日不重样${streak.today ? '' : ' · 今天点亮一家新店续上'}`
     : svgIcon('flame', 'streak-icon') + '点亮一家店，开始连续打卡';
-  byId('open-duel').disabled = matches.length < 2;
+  byId('mode-duel').disabled = matches.length < 2;
   byId('open-vote').hidden = !state.hasServer;
   byId('open-vote').disabled = matches.filter((restaurant) => !restaurant.custom).length < 2 && !voteRoom;
 }
@@ -811,6 +813,16 @@ function renderList(matches) {
     : '');
 }
 
+function renderMode() {
+  const mode = state.mode;
+  modeSwitch.querySelectorAll('[data-mode]').forEach((button) => {
+    button.setAttribute('aria-selected', String(button.dataset.mode === mode));
+    button.tabIndex = button.dataset.mode === mode ? 0 : -1;
+  });
+  featured.hidden = mode === 'duel';
+  duelPanel.hidden = mode !== 'duel';
+}
+
 function render() {
   const matches = candidates();
   manageSubsidies.disabled = state.catalog.length === 0;
@@ -821,6 +833,7 @@ function render() {
   refreshDaily();
   if (!selectedRestaurant(matches)) state.selectedId = null;
   byId('total').innerHTML = '<strong>' + matches.length + '</strong> 家可抽';
+  renderMode();
   renderFeatured(matches);
   renderPlay(matches);
   renderList(matches);
@@ -857,7 +870,7 @@ async function draw({ free = false } = {}) {
   if (!free) state.daily.draws += 1;
   state.daily.pick = restaurant.id;
   saveDaily(state.daily);
-  const blind = blindMode.checked;
+  const blind = state.mode === 'blind';
   try {
     await spin(matches, blind);
   } finally {
@@ -1581,9 +1594,12 @@ function renderMap() {
   mapList.innerHTML = visible.length ? visible.map((restaurant) => {
     const id = visitId(restaurant);
     return `<button class="map-row" data-map-restaurant="${escapeHtml(id)}" type="button" aria-pressed="${id === state.mapSelectedId}">
-      <span class="map-row-name">${escapeHtml(restaurant.name)}</span>
+      ${restaurantThumbnail(restaurant)}
+      <span class="map-row-text">
+        <span class="map-row-name">${escapeHtml(restaurant.name)}</span>
+        <span class="map-row-address">${escapeHtml(restaurant.address)}</span>
+      </span>
       ${restaurantVisitLabel(restaurant)}
-      <span class="map-row-address">${escapeHtml(restaurant.address)}</span>
     </button>`;
   }).join('') : '<p class="list-message">没有符合当前筛选的门店。</p>';
 }
@@ -1847,11 +1863,23 @@ loadRestaurants();
 // Knockout: pick winners pair by pair until one restaurant remains.
 function startDuel() {
   const matches = candidates();
-  if (matches.length < 2) return;
+  if (matches.length < 2) return false;
   const size = Math.min(8, 2 ** Math.floor(Math.log2(matches.length)));
   duel = { round: shuffle(matches).slice(0, size), winners: [], index: 0 };
   renderDuel();
-  duelDialog.showModal();
+  return true;
+}
+
+function setMode(mode) {
+  if (mode === state.mode) return;
+  if (mode === 'duel' && !startDuel()) {
+    feedback.textContent = '至少要有两家门店才能开淘汰赛。';
+    return;
+  }
+  state.mode = mode;
+  if (mode !== 'duel') duel = null;
+  if (mode !== 'blind' && state.selectedId) state.revealed = true;
+  render();
 }
 
 function roundName(size) {
@@ -1888,7 +1916,7 @@ byId('duel-cards').addEventListener('click', (event) => {
   }
   const [champion] = duel.winners;
   duel = null;
-  duelDialog.close();
+  state.mode = 'draw';
   state.selectedId = champion.id;
   state.resultType = '淘汰赛冠军';
   state.revealed = true;
@@ -1898,7 +1926,14 @@ byId('duel-cards').addEventListener('click', (event) => {
   featured.scrollIntoView({ block: 'nearest' });
   byId('draw').focus({ preventScroll: true });
 });
-byId('open-duel').addEventListener('click', startDuel);
+modeSwitch.addEventListener('click', (event) => {
+  const button = event.target.closest('[data-mode]');
+  if (!button) return;
+  setMode(button.dataset.mode);
+});
+byId('duel-restart').addEventListener('click', () => {
+  startDuel();
+});
 
 // Group vote rooms live on the local server, so they work for anyone who can reach it.
 function voterId() {
