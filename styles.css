@@ -1209,3 +1209,123 @@ body { background: var(--canvas); }
   #restaurant-list { max-height: 58vh; }
   .map-row .thumbnail-cover { width: 44px; height: 44px; border-radius: 11px; }
 }
+
+/* v13 · 筛选面板合并：口味 / 食材 / 条件 一块，行内对齐 */
+.filter-panel {
+  margin-bottom: 12px;
+  padding: 18px 20px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+}
+.filter-panel-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--border);
+}
+.filter-panel-title h2 { font-size: 16px; font-weight: 600; letter-spacing: -.01em; }
+.filter-panel-title p { margin-top: 5px; color: var(--muted); font-size: 12px; }
+.filter-panel-meta { display: flex; align-items: center; gap: 12px; flex: none; }
+.filter-panel-meta .total { font-size: 12.5px; margin-left: 0; }
+
+.filter-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--border);
+}
+.filter-label { flex: none; width: 34px; color: var(--muted); font-size: 12.5px; }
+
+.filter-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
+.filter-chips .filter {
+  min-height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-2);
+}
+.filter-chips .filter select { padding: 6px 24px 6px 22px; font-size: 13px; }
+.filter-chips .filter .currency { left: 10px; font-size: 14px; }
+.filter-chips .filter .chevron { right: 5px; font-size: 18px; }
+.filter-chips .range { gap: 6px; font-size: 13px; color: var(--ink); }
+.filter-chips .range .filter-symbol { font-size: 15px; }
+.filter-chips .subsidy-switch { gap: 8px; padding: 0 12px; font-size: 13px; color: var(--ink); }
+.filter-chips .subsidy-switch input { width: 16px; height: 16px; }
+.filter-chips .subsidy-switch:has(input:checked) { border-color: transparent; background: var(--accent); color: var(--ink); }
+
+.filter-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; padding-top: 10px; }
+.filter-foot .text-button { font-size: 12.5px; }
+.filter-foot #reset-cravings { margin-left: 0; }
+
+@media (max-width: 700px) {
+  .filter-panel { padding: 16px 16px 10px; }
+  .filter-panel-head { flex-direction: row; align-items: flex-start; gap: 12px; }
+  .filter-panel-meta { flex-direction: column; align-items: flex-end; gap: 5px; }
+  .filter-row { flex-direction: column; align-items: stretch; gap: 9px; padding: 12px 0; }
+  .filter-label { width: auto; }
+  .filter-row .taste-options { display: flex; width: 100%; }
+  .filter-row .taste-options label { flex: 1 1 0; }
+  .filter-row .taste-options span { text-align: center; padding: 7px 4px; }
+  .filter-chips { gap: 7px; }
+  .filter-chips .filter { min-height: 36px; }
+}
+
+/* v13 · 移动端条件胶囊成行：两个下拉各占半行，三个开关一行 */
+@media (max-width: 700px) {
+  .filter-chips > .filter:has(select),
+  .filter-chips > .range { flex: 1 1 calc(50% - 4px); justify-content: center; }
+  .filter-chips { gap: 6px; }
+  .filter-chips .subsidy-switch { flex: 0 0 auto; padding: 0 8px; gap: 5px; font-size: 12px; min-height: 36px; }
+  .filter-chips .subsidy-switch input { width: 15px; height: 15px; }
+}
+
+/* v13 · 桌面把口味/食材轨道铺到一个统一宽度，三行右端接近 */
+@media (min-width: 701px) {
+  .filter-row .taste-options { flex: 1 1 auto; max-width: 620px; }
+  .filter-row .taste-options label { flex: 1 1 0; }
+  .filter-row .taste-options span { text-align: center; }
+}
+
+/* v13 · 底部动作按钮靠右，与头部操作对齐 */
+.filter-foot #manage-subsidies { margin-left: auto; }
+.text-button:disabled { color: var(--faint); cursor: default; }
+.text-button:disabled:hover { text-decoration: none; }
+
+/* v14 · 候选卡操作区：看菜单 + 今天不抽它 */
+.candidate-actions { display: flex; align-items: center; gap: 6px; }
+.candidate-actions .candidate-menu { padding-inline: 0; }
+.candidate-pool { color: var(--muted); }
+.candidate-pool:hover { color: var(--ink); }
+.candidate-pool::before { content: '·'; margin-right: 6px; color: var(--faint); }
+
+/* v14 · 筛选面板里的范围状态 */
+.pool-status { font-size: 12.5px; color: var(--muted); }
+
+@media (max-width: 700px) {
+  .candidate-actions { padding: 0 12px; margin-bottom: 6px; gap: 4px; }
+  .candidate-actions .candidate-menu { margin: 0; }
+}
+
+/* v14 · 范围行：状态文字 + 换一批按钮 */
+.pool-status strong { color: var(--ink); font-weight: 600; }
+#pick-pool {
+  padding: 5px 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-2);
+  font-size: 12.5px;
+  color: var(--ink);
+}
+#pick-pool:hover { background: var(--surface); text-decoration: none; }
+
+/* v14 · 「今天不抽它」做成可点文字，别像说明 */
+.candidate-pool {
+  text-decoration: underline;
+  text-decoration-color: rgba(28, 28, 26, .22);
+  text-underline-offset: 3px;
+}
+.candidate-pool:hover { color: var(--ink); text-decoration-color: currentColor; }

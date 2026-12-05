@@ -498,13 +498,22 @@ function restaurantPrice(restaurant) {
   return state.pool.get(restaurant.id)?.price ?? restaurant.price;
 }
 
+function isInPool(restaurant) {
+  return state.pool.get(restaurant.id)?.included ?? !restaurant.reviewRequired;
+}
+
 function poolRestaurants() {
   return state.catalog.flatMap((restaurant) => {
-    const included = state.pool.get(restaurant.id)?.included ?? !restaurant.reviewRequired;
     const price = restaurantPrice(restaurant);
-    return included && validPrice(price)
+    return isInPool(restaurant) && validPrice(price)
       ? [{ ...restaurant, price, manualPrice: restaurant.custom || !validPrice(restaurant.price) }] : [];
   });
+}
+
+// 用户主动移出今天的门店（仍留在名单里，随时可加回）
+function outOfPoolRestaurants() {
+  return state.catalog.filter((restaurant) => !state.hidden.has(restaurant.id)
+    && state.pool.get(restaurant.id)?.included === false);
 }
 
 function activeTastes() {
@@ -789,13 +798,14 @@ function renderList(matches) {
     return;
   }
   const hiddenCount = state.catalog.filter((restaurant) => state.hidden.has(restaurant.id)).length;
+  const outCount = outOfPoolRestaurants().length;
   list.innerHTML = visible.map((restaurant) => {
     const cuisine = cuisineOf(restaurant);
     const tags = tasteTagsOf(restaurant);
     return `
     <article>
       <button class="remove-restaurant" type="button" data-remove="${escapeHtml(restaurant.id)}"
-        aria-label="移除 ${escapeHtml(restaurant.name)}" title="移除这家店">✕</button>
+        aria-label="移除 ${escapeHtml(restaurant.name)}" title="从名单移除这家店">✕</button>
       <button class="restaurant-button" type="button" data-id="${escapeHtml(restaurant.id)}"
         aria-pressed="${restaurant.id === state.selectedId && state.revealed}">
         <span class="restaurant-body">
@@ -806,11 +816,18 @@ function renderList(matches) {
         </span>
         ${restaurantThumbnail(restaurant)}
       </button>
-      ${menuButton(restaurant, 'text-button candidate-menu')}
+      <div class="candidate-actions">
+        ${menuButton(restaurant, 'text-button candidate-menu')}
+        <button class="text-button candidate-pool" type="button" data-out-pool="${escapeHtml(restaurant.id)}">今天不抽它</button>
+      </div>
     </article>`;
-  }).join('') + (hiddenCount && !restaurantSearch.value.trim()
-    ? `<p class="restore-hidden">已移除 ${hiddenCount} 家门店 · <button type="button" id="restore-hidden">全部恢复</button></p>`
-    : '');
+  }).join('')
+    + (outCount && !restaurantSearch.value.trim()
+      ? `<p class="restore-hidden">今天不抽的 ${outCount} 家还在名单里 · <button type="button" id="restore-pool">全部加回</button></p>`
+      : '')
+    + (hiddenCount && !restaurantSearch.value.trim()
+      ? `<p class="restore-hidden">已移除 ${hiddenCount} 家门店 · <button type="button" id="restore-hidden">全部恢复</button></p>`
+      : '');
 }
 
 function renderMode() {
@@ -826,13 +843,13 @@ function renderMode() {
 function render() {
   const matches = candidates();
   manageSubsidies.disabled = state.catalog.length === 0;
-  byId('open-catalog').textContent = `筛选 ${state.catalog.length} 家门店`;
+  byId('open-catalog').textContent = `选今天抽哪些`;
+  byId('pool-status').innerHTML = `今天抽 <strong>${matches.length}</strong> 家 · 名单共 ${state.catalog.length} 家`;
   byId('open-catalog').disabled = state.catalog.length === 0;
   restaurantSearch.disabled = state.catalog.length === 0;
   byId('reset-cravings').hidden = activeTastes().length === 0;
   refreshDaily();
   if (!selectedRestaurant(matches)) state.selectedId = null;
-  byId('total').innerHTML = '<strong>' + matches.length + '</strong> 家可抽';
   renderMode();
   renderFeatured(matches);
   renderPlay(matches);
@@ -954,7 +971,8 @@ budget.addEventListener('change', () => {
   if (state.origin) render();
 });
 
-cravings.addEventListener('change', () => {
+cravings.addEventListener('change', (event) => {
+  if (!event.target.matches('input[type="radio"]')) return;
   if (state.origin) render();
 });
 byId('reset-cravings').addEventListener('click', () => {
@@ -1059,6 +1077,33 @@ list.addEventListener('click', (event) => {
     askRemove(state.catalog.find((item) => item.id === removeButton.dataset.remove));
     return;
   }
+  const outButton = event.target.closest('[data-out-pool]');
+  if (outButton) {
+    event.stopPropagation();
+    const restaurant = state.catalog.find((item) => item.id === outButton.dataset.outPool);
+    if (!restaurant) return;
+    const price = restaurantPrice(restaurant);
+    state.pool.set(restaurant.id, { price: validPrice(price) ? price : null, included: false });
+    savePool();
+    if (state.selectedId === restaurant.id) {
+      state.selectedId = null;
+      state.resultType = '';
+      state.revealed = true;
+    }
+    render();
+    byId('visit-feedback').textContent = `今天先不抽「${restaurant.name}」，门店还在名单里，随时能加回。`;
+    return;
+  }
+  if (event.target.closest('#restore-pool')) {
+    for (const restaurant of outOfPoolRestaurants()) {
+      const price = restaurantPrice(restaurant);
+      state.pool.set(restaurant.id, { price: validPrice(price) ? price : null, included: true });
+    }
+    savePool();
+    render();
+    byId('visit-feedback').textContent = '已把今天不抽的门店全部加回。';
+    return;
+  }
   if (event.target.closest('#restore-hidden')) {
     state.hidden.clear();
     saveHidden();
@@ -1096,9 +1141,9 @@ function askRemove(restaurant) {
   const own = isOwnRestaurant(restaurant);
   byId('remove-name').textContent = restaurant.name;
   byId('remove-note').textContent = own
-    ? '这是你自己添加的门店，删除后会从名单里彻底消失，需要重新添加。'
-    : '会从抽签候选和名单里移走，之后可以在候选列表底部点「全部恢复」找回来。';
-  byId('remove-confirm').textContent = own ? '删除' : '移除';
+    ? '这是你自己添加的门店，删除后会从名单里彻底消失，需要重新添加。只想今天不抽它的话，用卡片上的「今天不抽它」。'
+    : '会从名单里移走，之后可以在候选列表底部点「全部恢复」找回来。只想今天不抽它的话，用卡片上的「今天不抽它」，门店不会消失。';
+  byId('remove-confirm').textContent = own ? '删除' : '从名单移除';
   removeDialog.showModal();
   removeDialog.focus();
 }
@@ -1177,7 +1222,7 @@ function catalogRow(restaurant, included) {
       <input name="price" type="number" aria-label="人均价格（元）" min="0.01" max="50" step="0.01" placeholder="人均 ¥" required>
       <button class="primary" type="submit">加入</button>
     </form>` : `<button type="button" class="secondary catalog-pick ${included ? 'catalog-remove' : ''}" data-pick="${id}">
-      ${included ? '移出抽签池' : validPrice(price) ? '加入抽签池' : '填价加入'}
+      ${included ? '今天不抽' : validPrice(price) ? '今天抽' : '填价加入'}
     </button>`}
   </article>`;
 }
@@ -1282,6 +1327,7 @@ function savePool() {
 }
 
 byId('open-catalog').addEventListener('click', openCatalog);
+byId('pick-pool').addEventListener('click', openCatalog);
 for (const control of [catalogSearch, catalogStatus]) {
   control.addEventListener(control === catalogSearch ? 'input' : 'change', () => {
     state.catalogPage = 0;
@@ -1849,7 +1895,6 @@ async function loadRestaurants() {
     });
     featured.querySelector('.featured-body').querySelector('.retry')?.remove();
     featured.querySelector('.featured-body').append(retry);
-    byId('total').textContent = '加载失败';
     byId('map-unvisited').textContent = '门店加载失败';
     byId('map-retry').hidden = false;
   } finally {
