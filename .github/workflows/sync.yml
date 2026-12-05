@@ -23,14 +23,14 @@ jobs:
             done
             echo "FAILED $out"; exit 1
           }
-          get https://aka.doubaocdn.com/s/g2CenFR05f app.js a58ad8c56ed799189093a1d3f1e1fb7bde688033a5576f5a24d52b542f6e4cca
-          get https://aka.doubaocdn.com/s/uYSCgLD6Zt styles.css 04ad0cb1a35797ac7cac273c008688d2e7664dbd5d221658527f75047a7897e8
-          get https://aka.doubaocdn.com/s/UIyEKIkkM4 index.html a01e6e7d9f3101e4f851d58120edd5bf4e6124a74f3ad823b2c2f98cb4746401
+          get https://aka.doubaocdn.com/s/dbyVCVlmUI app.js 63550d7ed3a3861fead5a67e4d2f62f1dfca309696554e323aa839e29ad0a01c
+          get https://aka.doubaocdn.com/s/i1mnZzZyLJ styles.css b5a406994d5fba074a2b81fe4b561be2e61766bbc51b10587aba90ea11199da6
+          get https://aka.doubaocdn.com/s/tVDpkKnF80 index.html b8da5b7b099aa768be8d21ef3ea00da55449827df187c73b97dcf16fe1bbbc22
           sha256sum app.js styles.css index.html | tee .sync/hashes.txt
       - name: commit
         run: |
           git config user.name "sync-bot"
           git config user.email "sync-bot@users.noreply.github.com"
           git add app.js styles.css index.html .sync/hashes.txt
-          git commit -m "sync v20" || echo "no change"
+          git commit -m "sync v21" || echo "no change"
           git push
