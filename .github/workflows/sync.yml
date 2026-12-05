@@ -1,0 +1,26 @@
+name: sync-site
+on:
+  push:
+    paths:
+      - '.sync/trigger.txt'
+permissions:
+  contents: write
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: pull build artifacts
+        run: |
+          mkdir -p .sync assets
+          curl -sSL https://aka.doubaocdn.com/s/ay1VzKUMbT -o styles.css
+          curl -sSL https://aka.doubaocdn.com/s/FJNaMO8vsp -o index.html
+          curl -sSL https://aka.doubaocdn.com/s/nMwx27kCVk -o assets/featured-bowl.jpg
+          sha256sum styles.css index.html assets/featured-bowl.jpg | tee .sync/hashes.txt
+      - name: commit
+        run: |
+          git config user.name 'sync-bot'
+          git config user.email 'sync-bot@users.noreply.github.com'
+          git add styles.css index.html assets/featured-bowl.jpg .sync/hashes.txt
+          git commit -m 'sync site build v7: cover illustration + full-width segmented tabs'
+          git push
