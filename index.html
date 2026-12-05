@@ -7,10 +7,10 @@
   <meta name="description" content="从附近餐厅里随机抽一家，省掉纠结。">
   <title>今天吃什么？</title>
   <link rel="stylesheet" href="./assets/leaflet.css">
-  <link rel="stylesheet" href="./styles.css?v=v19">
-  <script src="./poi.js?v=v19" defer></script>
+  <link rel="stylesheet" href="./styles.css?v=v20">
+  <script src="./poi.js?v=v20" defer></script>
   <script src="./assets/leaflet.js" defer></script>
-  <script src="./app.js?v=v19" type="module"></script>
+  <script src="./app.js?v=v20" type="module"></script>
 </head>
 <body>
   <header class="site-header">
@@ -243,15 +243,15 @@
         <div class="filter-chips">
           <label class="filter subsidy-switch">
             <input id="subsidy-only" type="checkbox" role="switch" autocomplete="off">
-            <span>仅抽有餐补</span>
+            <span>有餐补</span>
           </label>
           <label class="filter subsidy-switch">
             <input id="unvisited-only" type="checkbox" role="switch" autocomplete="off">
-            <span>只抽待探索</span>
+            <span>没吃过</span>
           </label>
           <label class="filter subsidy-switch">
             <input id="challenge-only" type="checkbox" role="switch" autocomplete="off">
-            <span>只抽挑战店</span>
+            <span>挑战店</span>
           </label>
         </div>
       </div>
@@ -288,7 +288,16 @@
         <option value="menu">有菜单资料</option>
       </select>
     </div>
+    <div class="catalog-quick" role="group" aria-label="快捷选择">
+      <button type="button" class="quick-chip" data-quick="all">全选</button>
+      <button type="button" class="quick-chip" data-quick="none">全不选</button>
+      <button type="button" class="quick-chip" data-quick="favorites">已收藏</button>
+      <button type="button" class="quick-chip" data-quick="unvisited">没吃过</button>
+      <button type="button" class="quick-chip" data-quick="visited1">吃过 1 次</button>
+      <button type="button" class="quick-chip" data-quick="visited2">吃过 2 次+</button>
+    </div>
     <p id="catalog-total" role="status"></p>
+    <p id="catalog-feedback" class="catalog-feedback" role="status"></p>
     <div id="catalog-list"></div>
     <div class="catalog-pages">
       <button id="catalog-prev" type="button" class="secondary">上一页</button>

@@ -852,7 +852,7 @@ function filterSummary() {
   const tastes = [picked('flavor'), picked('ingredient')].filter((text) => text && text !== '不限');
   const flags = [
     subsidyOnly.checked ? '有餐补' : '',
-    unvisitedOnly.checked ? '待探索' : '',
+    unvisitedOnly.checked ? '没吃过' : '',
     challengeOnly.checked ? '挑战店' : '',
   ].filter(Boolean);
   const items = [...tastes, ...flags];
@@ -1336,6 +1336,66 @@ byId('open-filter').addEventListener('click', () => {
   filterDialog.focus({ preventScroll: true });
 });
 byId('filter-done').addEventListener('click', () => filterDialog.close());
+
+function likedRestaurants() {
+  const liked = new Set();
+  for (const restaurant of state.catalog) {
+    const id = visitId(restaurant);
+    if (state.visits.has(id) && state.reviews.get(reviewKey(id, 'preference')) === 'like') liked.add(restaurant.id);
+  }
+  return liked;
+}
+
+function quickPickTargets(kind) {
+  const visible = state.catalog.filter((restaurant) => !state.hidden.has(restaurant.id));
+  if (kind === 'all') return visible;
+  if (kind === 'none') return [];
+  if (kind === 'favorites') {
+    const liked = likedRestaurants();
+    return visible.filter((restaurant) => liked.has(restaurant.id));
+  }
+  const count = (restaurant) => state.visits.get(visitId(restaurant))?.length ?? 0;
+  if (kind === 'unvisited') return visible.filter((restaurant) => count(restaurant) === 0);
+  if (kind === 'visited1') return visible.filter((restaurant) => count(restaurant) === 1);
+  if (kind === 'visited2') return visible.filter((restaurant) => count(restaurant) >= 2);
+  return [];
+}
+
+const quickLabels = {
+  all: '全部门店',
+  none: '全不选',
+  favorites: '已收藏',
+  unvisited: '没吃过',
+  visited1: '吃过 1 次',
+  visited2: '吃过 2 次以上',
+};
+
+function applyQuickPick(kind) {
+  const picked = quickPickTargets(kind);
+  if (!picked.length && kind !== 'none') {
+    byId('catalog-feedback').textContent = `名单里没有「${quickLabels[kind]}」的门店，今天的池没动。`;
+    return;
+  }
+  const targets = new Set(picked.map((restaurant) => restaurant.id));
+  for (const restaurant of state.catalog) {
+    const current = state.pool.get(restaurant.id);
+    const included = targets.has(restaurant.id);
+    if ((current?.included ?? false) === included) continue;
+    state.pool.set(restaurant.id, { price: current?.price ?? null, included });
+  }
+  savePool();
+  state.catalogPage = 0;
+  renderCatalog();
+  render();
+  const count = targets.size;
+  byId('catalog-feedback').textContent = kind === 'none'
+    ? '已清空，今天的抽签池里没有门店。'
+    : `已把「${quickLabels[kind]}」的 ${count} 家设为今天抽。`;
+}
+
+for (const button of document.querySelectorAll('[data-quick]')) {
+  button.addEventListener('click', () => applyQuickPick(button.dataset.quick));
+}
 
 byId('open-catalog').addEventListener('click', openCatalog);
 byId('pick-pool').addEventListener('click', openCatalog);
@@ -1876,6 +1936,12 @@ async function loadRestaurants() {
       ].sort((a, b) => (a.distance ?? Infinity) - (b.distance ?? Infinity));
     }
     state.catalog = [...state.customRestaurants.toReversed().map(customRestaurant), ...state.catalog];
+    if (state.pool.size === 0) {
+      for (const restaurant of state.catalog) {
+        state.pool.set(restaurant.id, { price: null, included: true });
+      }
+      savePool();
+    }
     awardBadges();
     const note = source === 'amap'
       ? '门店来自 Apple 地图和高德地图 · 距离为直线距离'

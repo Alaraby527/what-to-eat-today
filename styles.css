@@ -1431,3 +1431,82 @@ body { background: var(--canvas); }
   #filter-dialog .filter-panel { padding: 18px 16px calc(18px + env(safe-area-inset-bottom)); }
 }
 #filter-dialog:focus, #filter-dialog:focus-visible { outline: none; }
+
+/* v20 · 选店弹窗：快捷圈选 */
+.catalog-quick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 2px 0 4px;
+}
+.quick-chip {
+  flex: none;
+  padding: 7px 12px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background var(--t-fast) var(--ease);
+}
+.quick-chip:hover { background: var(--accent); }
+.catalog-feedback { color: var(--muted); font-size: 12px; line-height: 1.4; }
+.catalog-feedback:empty { display: none; }
+
+/* v20 · 手机端筛选弹窗居中，不再贴底 */
+@media (max-width: 700px) {
+  #filter-dialog {
+    width: calc(100% - 32px);
+    max-height: 84%;
+    margin: auto;
+    border-radius: 26px;
+  }
+  .catalog-quick { gap: 5px; }
+  .quick-chip { padding: 6px 10px; font-size: 12px; }
+}
+
+/* v20 · 筛选弹窗内三行对齐：口味/食材/条件都铺满等分 */
+#filter-dialog .filter-chips { width: 100%; }
+#filter-dialog .filter-chips .subsidy-switch {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 40px;
+  justify-content: center;
+  padding: 0 8px;
+  font-size: 13px;
+}
+#filter-dialog .filter-chips .subsidy-switch span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* v20 · 筛选条摘要前加分隔，避免和「筛选」粘一起 */
+.filter-summary { position: relative; padding-left: 11px; }
+.filter-summary::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 1px;
+  height: 14px;
+  margin-top: -7px;
+  background: rgba(28, 28, 26, .12);
+}
+
+/* v20 · 选店弹窗：头部与快捷行不再被列表挤压 */
+#catalog-dialog > :not(#catalog-list) { flex: none; }
+#catalog-list { flex: 1 1 auto; }
+.catalog-row { align-items: flex-start; }
+.catalog-row .thumbnail-cover { margin-top: 2px; }
+
+@media (max-width: 700px) {
+  #catalog-dialog { max-height: 88%; }
+  .catalog-heading { flex-wrap: wrap; row-gap: 8px; }
+  .catalog-heading h2 { flex: 1 1 100%; font-size: 18px; line-height: 1.3; }
+  .catalog-heading-actions { width: 100%; }
+  .catalog-row { gap: 8px; padding: 10px 8px; }
+  .catalog-row .thumbnail-cover { width: 44px; height: 44px; border-radius: 11px; }
+  .catalog-pick { min-width: 66px; padding-inline: 8px; font-size: 12px; }
+  .catalog-row a { font-size: 14px; line-height: 1.4; }
+  .catalog-row p { font-size: 11.5px; }
+}
