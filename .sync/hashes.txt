@@ -1,0 +1,3 @@
+5ece6e6bc9f65fb1f4ee5fff7b75be1e25873e34069c8c7f9b8fba5ee04020cb  styles.css
+fc033ddc3630a0201aa723d37d0d2169b1c7c8234687f49a81abf8096b70cbb9  index.html
+37af5243e76cc617f933f3ba8f791baf30bdf1d060c68d6cf7dabb8fcc802da4  assets/featured-bowl.jpg

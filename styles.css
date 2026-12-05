@@ -909,8 +909,8 @@ body { background: var(--canvas); }
 .location-button { border-color: transparent; border-radius: 999px; min-height: 42px; padding: 0 14px; background: var(--surface); }
 .location-button:hover { background: #fff; border-color: rgba(28, 28, 26, .1); }
 
-.view-nav { gap: 4px; margin-top: 16px; padding: 4px; border: 0; border-radius: 999px; background: var(--surface); max-width: 420px; }
-.view-nav a { flex: 1; justify-content: center; padding: 9px 14px; border: 0; border-radius: 999px; color: var(--muted); }
+.view-nav { gap: 4px; margin-top: 16px; padding: 4px; border: 0; border-radius: 999px; background: var(--surface); max-width: none; }
+.view-nav a { flex: 1 1 0; min-width: 0; justify-content: center; padding: 11px 14px; border: 0; border-radius: 999px; color: var(--muted); white-space: nowrap; }
 .view-nav a:hover { background: var(--surface-2); color: var(--ink); }
 .view-nav a[aria-current="page"] { color: #fff; background: #171716; border: 0; }
 .view-nav a[aria-current="page"] .icon { color: #fff; }
@@ -1011,3 +1011,16 @@ body { background: var(--canvas); }
 
 .location-button.is-static { cursor: default; }
 .location-button.is-static:hover { background: var(--surface); border-color: transparent; }
+
+/* 抽签卡封面：插画兜底（未抽出结果时） */
+.featured-cover.cover-ready {
+  --cover-bg: #f1eee7;
+  background-image: url("./assets/featured-bowl.jpg");
+  background-repeat: no-repeat;
+  background-size: cover;
+  background-position: center 54%;
+}
+.featured-cover.cover-ready .icon { display: none; }
+@media (max-width: 700px) {
+  .featured-cover.cover-ready { min-height: 205px; }
+}
