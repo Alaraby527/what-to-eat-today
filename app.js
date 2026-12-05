@@ -70,14 +70,14 @@ const achievementMilestones = [
   { count: 30, title: '老饕' },
 ];
 const achievementBadges = [
-  { id: 'spicy', icon: '🌶️', title: '吃辣专家', count: 5, unit: '家', rule: '至少 5 家已点亮门店评过口味，口味评价全是「辣」' },
-  { id: 'mild', icon: '🍵', title: '清淡派', count: 5, unit: '家', rule: '给 5 家已点亮门店标上「清淡」' },
-  { id: 'favorites', icon: '💛', title: '回头客清单', count: 5, unit: '家', rule: '给 5 家已点亮门店标上「喜欢」' },
-  { id: 'cuisines', icon: '🧭', title: '百味探索家', count: 4, unit: '种', rule: '点亮 4 种不同菜系，按门店资料识别' },
-  { id: 'reviews', icon: '📝', title: '美食笔记家', count: 8, unit: '家', rule: '给 8 家已点亮门店同时评口味和喜好' },
-  { id: 'streak', icon: '🔥', title: '工作日不重样', count: 5, unit: '天', rule: '连续 5 个工作日，每天点亮一家不同的店，周末不算也不断' },
-  { id: 'challenges', icon: '🎯', title: '挑战达人', count: 5, unit: '次', rule: '完成 5 次每日挑战' },
-  { id: 'area', icon: '👑', title: '街区制霸', count: 1, unit: '处', rule: '点亮一条街或一个商场里的全部门店（至少 3 家）' },
+  { id: 'spicy', icon: 'spicy', title: '吃辣专家', count: 5, unit: '家', rule: '至少 5 家已点亮门店评过口味，口味评价全是「辣」' },
+  { id: 'mild', icon: 'mild', title: '清淡派', count: 5, unit: '家', rule: '给 5 家已点亮门店标上「清淡」' },
+  { id: 'favorites', icon: 'heart', title: '回头客清单', count: 5, unit: '家', rule: '给 5 家已点亮门店标上「喜欢」' },
+  { id: 'cuisines', icon: 'compass', title: '百味探索家', count: 4, unit: '种', rule: '点亮 4 种不同菜系，按门店资料识别' },
+  { id: 'reviews', icon: 'note', title: '美食笔记家', count: 8, unit: '家', rule: '给 8 家已点亮门店同时评口味和喜好' },
+  { id: 'streak', icon: 'flame', title: '工作日不重样', count: 5, unit: '天', rule: '连续 5 个工作日，每天点亮一家不同的店，周末不算也不断' },
+  { id: 'challenges', icon: 'target', title: '挑战达人', count: 5, unit: '次', rule: '完成 5 次每日挑战' },
+  { id: 'area', icon: 'crown', title: '街区制霸', count: 1, unit: '处', rule: '点亮一条街或一个商场里的全部门店（至少 3 家）' },
 ];
 const cuisineNames = ['川菜', '湘菜', '粤菜', '本帮菜', '云南菜', '贵州菜', '西北菜', '日料', '韩餐', '泰餐', '越南菜', '意餐'];
 const cuisinePatterns = [
@@ -154,8 +154,20 @@ function loadBadges() {
 
 function loadDishes() {
   try {
-    return new Map(Object.entries(JSON.parse(localStorage.getItem(dishStorage)) ?? {})
-      .filter(([, value]) => Array.isArray(value) && value.every((name) => typeof name === 'string')));
+    const raw = JSON.parse(localStorage.getItem(dishStorage)) ?? {};
+    const entries = Object.entries(raw).flatMap(([id, value]) => {
+      if (!Array.isArray(value)) return [];
+      const list = value.flatMap((item) => {
+        if (typeof item === 'string') return [{ name: item, qty: 1 }];
+        if (item && typeof item.name === 'string') {
+          const qty = Math.max(1, Math.min(9, Number(item.qty) || 1));
+          return [{ name: item.name, qty }];
+        }
+        return [];
+      });
+      return list.length ? [[id, list]] : [];
+    });
+    return new Map(entries);
   } catch {
     return new Map();
   }
@@ -374,6 +386,29 @@ function icon(name) {
   return '<span class="icon" aria-hidden="true">' + name + '</span>';
 }
 
+const SVG_ICONS = {
+  target: '<circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="3.5"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/>',
+  trophy: '<path d="M8 21h8M12 17v4"/><path d="M7 4h10v5a5 5 0 0 1-10 0V4Z"/><path d="M7 6H4.5A1.5 1.5 0 0 0 3 7.5C3 9.4 4.6 11 7 11M17 6h2.5A1.5 1.5 0 0 1 21 7.5C21 9.4 19.4 11 17 11"/>',
+  ballot: '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="m9 12.5 2 2 4-4.5"/><path d="M9 7h6"/>',
+  calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+  flame: '<path d="M12 3.5c.8 2.8-2.2 4.3-2.2 6.8a4.2 4.2 0 0 0 8.4.3c0-1.6-.6-2.7-1.2-3.7.2 1.3-.7 2.2-1.8 2.1.1 1.9-1.9 2.4-1.9 4.6a2.3 2.3 0 0 1-4.6 0c0-2.9 2.5-4.4 3.3-10.1Z"/>',
+  spicy: '<path d="M7 15.5c-2.2-2.1-2.1-5.3.1-7.2 1.6-1.4 4.2-2 6.2-1.1.4 2.1-.7 4.1-2.2 5.2-1.6 1.3-3 2.2-4.1 3.1Z"/><path d="M13.5 7.2c.9-1 1.9-1.5 2.9-1.6"/>',
+  mild: '<path d="M5 9h11v4.5a5 5 0 0 1-10 0V9Z"/><path d="M16 10h1.8a2 2 0 0 1 0 4H16"/><path d="M8 5.2c0 1-.8 1-.8 1.8M12 5.2c0 1-.8 1-.8 1.8"/>',
+  heart: '<path d="M12 20s-7-4.4-7-9a4 4 0 0 1 7-2.6A4 4 0 0 1 19 11c0 4.6-7 9-7 9Z"/>',
+  compass: '<circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5 5-2Z"/>',
+  note: '<path d="M6 3h9l4 4v14H6V3Z"/><path d="M14 3v5h5M9 12.5h6M9 16.5h6"/>',
+  crown: '<path d="m4 16.5 1.2-8.5L10 12l2-5.5L14 12l4.8-4L20 16.5H4Z"/><path d="M5 20.5h14"/>',
+  pin: '<path d="M12 21s-7-5.9-7-11a7 7 0 0 1 14 0c0 5.1-7 11-7 11Z"/><circle cx="12" cy="10" r="2.5"/>',
+  check: '<path d="m5 12.5 5 5 9-10"/>',
+};
+
+function svgIcon(name, extraClass = '') {
+  const path = SVG_ICONS[name];
+  if (!path) return '';
+  return '<span class="svg-icon' + (extraClass ? ' ' + extraClass : '') + '" aria-hidden="true">'
+    + '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">' + path + '</svg></span>';
+}
+
 function distanceLabel(meters) {
   return meters < 1000 ? meters + ' 米' : Number((meters / 1000).toFixed(2)) + ' 公里';
 }
@@ -409,8 +444,9 @@ function coverTone(meal) {
 
 function restaurantThumbnail(restaurant) {
   const tone = coverTone(restaurant.dish || restaurant.category || restaurant.name);
+  const flag = hasSubsidy(restaurant) ? '<span class="thumb-flag">餐补</span>' : '';
   return `<span class="thumbnail-cover cover-${tone}" aria-hidden="true">
-    ${icon('restaurant_menu')}${restaurantPhoto(restaurant)}
+    ${icon('restaurant_menu')}${restaurantPhoto(restaurant)}${flag}
   </span>`;
 }
 
@@ -543,9 +579,14 @@ function menuButton(restaurant, className) {
     + icon('restaurant_menu') + '看菜单</button>';
 }
 
-function chosenDishLabel(restaurant) {
-  const names = state.chosenDishes.get(restaurant.id);
-  return names?.length ? '已选菜品 · ' + names.join('、') : '';
+function menuRow({ name, price }) {
+  return `<li><div class="menu-choice">
+      <span class="menu-dish-fig cover-${coverTone(name)}" aria-hidden="true">${escapeHtml([...name][0] ?? '')}</span>
+      <span class="menu-dish-text">
+        <span class="menu-dish-name">${escapeHtml(name)}</span>
+        ${price != null ? '<span class="menu-dish-unit">参考价 ¥' + escapeHtml(price) + '</span>' : ''}
+      </span>
+    </div></li>`;
 }
 
 function openMenu(event) {
@@ -553,57 +594,22 @@ function openMenu(event) {
   if (!button) return;
   const restaurant = state.catalog.find((item) => item.id === button.dataset.menu);
   const menu = restaurant.menu;
-  const chosenDishes = state.chosenDishes.get(restaurant.id) ?? [];
   byId('menu-title').textContent = restaurant.name;
-  const items = (menu?.items ?? []).map(({ name, price }) => `
-    <li><label class="menu-choice">
-      <input type="checkbox" name="dish" value="${escapeHtml(name)}" ${chosenDishes.includes(name) ? 'checked' : ''}>
-      <span>${escapeHtml(name)}</span>${price != null ? '<strong>¥' + escapeHtml(price) + '</strong>' : ''}
-    </label></li>`).join('');
+  const items = (menu?.items ?? []).map((item) => menuRow(item)).join('');
   byId('menu-content').innerHTML = `
     <p class="menu-address">${escapeHtml(restaurant.address)} ${subsidyBadge(restaurant)}</p>
-    ${menu ? `<h3>${escapeHtml(menu.label)}</h3>`
+    ${menu ? `<h3 class="menu-group">${escapeHtml(menu.label)}</h3>` : ''}
+    ${menu ? `<ul class="menu-items">${items}</ul>`
       : `<p class="menu-empty">暂未收录这家分店的菜单。${restaurant.dish ? ' 主打 ' + escapeHtml(restaurant.dish) + '。' : ''}</p>`}
-    <form id="menu-form" data-restaurant="${escapeHtml(restaurant.id)}">
-      ${menu ? '<ul class="menu-items">' + items + '</ul>' : `
-        <label class="menu-custom">
-          <span>自填菜名</span>
-          <input name="dish" type="text" maxlength="60" value="${escapeHtml(chosenDishes[0])}">
-        </label>`}
-    </form>
     ${menu ? `
       <p class="result-sources"><a href="${escapeHtml(menu.source)}" target="_blank" rel="noopener noreferrer">
         ${escapeHtml(menu.sourceLabel)}</a>${menu.note ? ' · ' + escapeHtml(menu.note) : ''}</p>`
       : sourceLinks(restaurant)}`;
-  byId('menu-selection').textContent = chosenDishLabel(restaurant);
   byId('menu-directions').innerHTML = directionsLink(restaurant);
   button.focus({ preventScroll: true });
   menuDialog.showModal();
+  menuDialog.focus({ preventScroll: true });
   byId('menu-content').scrollTop = 0;
-}
-
-menuDialog.addEventListener('submit', (event) => {
-  const form = event.target;
-  if (form.id !== 'menu-form') return;
-  event.preventDefault();
-  const selected = new FormData(form).getAll('dish').map((name) => name.trim()).filter(Boolean);
-  const restaurant = state.catalog.find((item) => item.id === form.dataset.restaurant);
-  if (selected.length) state.chosenDishes.set(restaurant.id, selected);
-  else state.chosenDishes.delete(restaurant.id);
-  const selection = byId('menu-selection');
-  selection.textContent = chosenDishLabel(restaurant) || '已清空菜品选择';
-  try {
-    localStorage.setItem(dishStorage, JSON.stringify(Object.fromEntries(state.chosenDishes)));
-  } catch {
-    selection.textContent += '（本次页面有效）';
-  }
-  for (const label of document.querySelectorAll('[data-chosen-dish]')) {
-    if (label.dataset.chosenDish === restaurant.id) label.textContent = chosenDishLabel(restaurant);
-  }
-});
-
-function chosenDishMarkup(restaurant, className) {
-  return `<span class="${className} chosen-dish" data-chosen-dish="${escapeHtml(restaurant.id)}">${escapeHtml(chosenDishLabel(restaurant))}</span>`;
 }
 
 function sourceLinks(restaurant) {
@@ -672,7 +678,6 @@ function renderFeatured(matches) {
       <h2>${title}</h2>
       <p class="featured-address">${escapeHtml(description)}</p>
       ${evidence ? '<p class="taste-match">' + escapeHtml(evidence) + '</p>' : ''}
-      ${restaurant && !blind ? chosenDishMarkup(restaurant, 'featured-address') : ''}
       ${restaurant ? restaurantDetails(restaurant, !blind) : ''}
       ${restaurant && !blind ? sourceLinks(restaurant) : ''}
       <div class="featured-actions">
@@ -702,9 +707,9 @@ function renderPlay(matches) {
   byId('challenge-status').textContent = done ? '✓ 已完成' : `抽签池里有 ${eligible} 家符合`;
   byId('challenge-banner').classList.toggle('is-done', done);
   const streak = streakStats(state.visits);
-  byId('play-streak').textContent = streak.current
-    ? `🔥 连续 ${streak.current} 个工作日不重样${streak.today ? '' : ' · 今天点亮一家新店续上'}`
-    : '🔥 点亮一家店，开始连续打卡';
+  byId('play-streak').innerHTML = streak.current
+    ? svgIcon('flame', 'streak-icon') + `连续 ${streak.current} 个工作日不重样${streak.today ? '' : ' · 今天点亮一家新店续上'}`
+    : svgIcon('flame', 'streak-icon') + '点亮一家店，开始连续打卡';
   byId('open-duel').disabled = matches.length < 2;
   byId('open-vote').hidden = !state.hasServer;
   byId('open-vote').disabled = matches.filter((restaurant) => !restaurant.custom).length < 2 && !voteRoom;
@@ -729,7 +734,6 @@ function renderList(matches) {
           <span class="restaurant-name">${escapeHtml(restaurant.name)}</span>
           ${restaurant.dish ? '<span class="restaurant-dish">' + escapeHtml(restaurant.dish) + '</span>' : ''}
           ${activeTastes().length ? '<span class="taste-match">' + escapeHtml(tasteMatchLabel(restaurant)) + '</span>' : ''}
-          ${chosenDishMarkup(restaurant, 'restaurant-dish')}
           ${restaurantDetails(restaurant, false)}
         </span>
         ${restaurantThumbnail(restaurant)}
@@ -881,6 +885,88 @@ for (const control of [unvisitedOnly, challengeOnly]) {
   });
 }
 
+
+/* ---------- 步骤页：口味与忌口 ---------- */
+const tasteDialog = byId('taste-dialog');
+
+const tasteIcons = {
+  any: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8"/><path d="m9 12 2 2 4-4"/></svg>',
+  flame: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3c3 3.5 5 5.6 5 8.5A5 5 0 0 1 7 11.5C7 9 8.6 7.2 10 5.5c.4 1.6 1.2 2.4 2 3 .1-2 .1-3.6 0-5.5Z"/></svg>',
+  lemon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="12" rx="7.5" ry="6" transform="rotate(-20 12 12)"/><path d="M8.4 14.4c2-2.6 5-4.4 7.6-5.2M12 12l-1.6-2.8M12 12l2.8-1.2"/></svg>',
+  leaf: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 4C11 4 5 8 5 15a5 5 0 0 0 5 5c7 0 10-6 10-16Z"/><path d="M5.5 19.5C9 15 13 11.6 17 9.5"/></svg>',
+  beef: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9c0-2.2 2.7-4 6-4s6 1.8 6 4v6.5c0 1.4-2.7 2.5-6 2.5s-6-1.1-6-2.5V9Z"/><path d="M6 9c1.6-1.4 3.6-2 6-2M4.5 6.5c.6-.5 1.2-.6 2-.4M19.5 6.5c-.6-.5-1.2-.6-2-.4"/><circle cx="9.5" cy="11" r=".9"/><circle cx="14.5" cy="11" r=".9"/></svg>',
+  chicken: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 4.5a4.5 4.5 0 0 1 0 6.4l-4.6 4.6a4.5 4.5 0 0 1-6.4-6.4l4.6-4.6a4.5 4.5 0 0 1 6.4 0Z"/><path d="m13 13 5.5 5.5M16 16.5l1.8-1.8M18 18.5l1.8-1.8"/></svg>',
+  pork: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 11a7 7 0 0 1 14 0v3a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3v-3Z"/><path d="M5 11 3.4 8.6M19 11l1.6-2.4"/><circle cx="9.5" cy="12" r=".9"/><circle cx="14.5" cy="12" r=".9"/><path d="M10.5 15.5h3"/></svg>',
+  fish: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12c3-4 6.5-6 10-6 3.2 0 5.6 1.6 7 4-1.4 2.4-3.8 4-7 4-3.5 0-7-2-10-2Z"/><path d="M3 12c1.6 1.6 3.4 2 5 1.4M17.5 10.6 20 13l-2.5 2.4"/><circle cx="8" cy="10.8" r=".8"/></svg>',
+};
+
+const tasteCatalog = {
+  flavor: [
+    { value: '', label: '不限', icon: 'any' },
+    { value: 'spicy', label: '辣一点', icon: 'flame' },
+    { value: 'sour', label: '酸香', icon: 'lemon' },
+    { value: 'mild', label: '清淡', icon: 'leaf' },
+  ],
+  ingredient: [
+    { value: '', label: '不限', icon: 'any' },
+    { value: 'beef', label: '牛肉', icon: 'beef' },
+    { value: 'chicken', label: '鸡肉', icon: 'chicken' },
+    { value: 'pork', label: '猪肉', icon: 'pork' },
+    { value: 'seafood', label: '鱼虾', icon: 'fish' },
+  ],
+};
+let tasteTab = 'flavor';
+
+function renderTasteGrid() {
+  const query = byId('taste-search').value.trim();
+  const current = cravings.querySelector(`input[name="${tasteTab}"]:checked`)?.value ?? '';
+  byId('taste-grid').innerHTML = tasteCatalog[tasteTab]
+    .filter((item) => !query || item.label.includes(query))
+    .map((item) => `<button type="button" class="taste-tile" data-taste="${item.value}"
+      aria-pressed="${item.value === current}">${tasteIcons[item.icon]}<span>${item.label}</span></button>`)
+    .join('');
+}
+
+for (const tab of document.querySelectorAll('[data-taste-tab]')) {
+  tab.addEventListener('click', () => {
+    tasteTab = tab.dataset.tasteTab;
+    for (const other of document.querySelectorAll('[data-taste-tab]')) {
+      other.setAttribute('aria-selected', String(other === tab));
+    }
+    renderTasteGrid();
+  });
+}
+
+byId('taste-grid').addEventListener('click', (event) => {
+  const tile = event.target.closest('[data-taste]');
+  if (!tile) return;
+  const input = cravings.querySelector(`input[name="${tasteTab}"][value="${tile.dataset.taste}"]`);
+  if (!input) return;
+  input.checked = true;
+  input.dispatchEvent(new Event('change', { bubbles: true }));
+  renderTasteGrid();
+});
+
+byId('taste-search').addEventListener('input', renderTasteGrid);
+
+byId('taste-unvisited').addEventListener('change', (event) => {
+  unvisitedOnly.checked = event.target.checked;
+  unvisitedOnly.dispatchEvent(new Event('change', { bubbles: true }));
+});
+
+byId('open-taste').addEventListener('click', () => {
+  byId('taste-unvisited').checked = unvisitedOnly.checked;
+  renderTasteGrid();
+  tasteDialog.showModal();
+  tasteDialog.focus({ preventScroll: true });
+});
+byId('taste-done').addEventListener('click', () => tasteDialog.close());
+
+for (const button of document.querySelectorAll('[data-step-close]')) {
+  button.addEventListener('click', () => button.closest('dialog')?.close());
+}
+
+
 restaurantSearch.addEventListener('input', () => renderList(candidates()));
 
 list.addEventListener('click', (event) => {
@@ -910,7 +996,6 @@ function catalogRow(restaurant, included) {
     <div class="catalog-row-main">
       <a href="${escapeHtml(map)}" target="_blank" rel="noopener noreferrer">${escapeHtml(restaurant.name)}</a> ${subsidyBadge(restaurant)}
       <p>${escapeHtml(restaurant.address)}${restaurant.distance == null ? '' : ' · ' + distanceLabel(restaurant.distance)}</p>
-      ${chosenDishMarkup(restaurant, 'restaurant-dish')}
       <div class="catalog-row-details">
         <p class="${validPrice(price) ? '' : 'catalog-unpriced'}">${priceLabel}</p>
         ${menuButton(restaurant, 'text-button')}
@@ -1268,7 +1353,7 @@ function renderAchievements() {
     let status = `${progress[badge.id]} / ${badge.count} ${badge.unit}`;
     if (badge.id === 'spicy' && progress.mild) status = `${progress.spicy} 家辣 · ${progress.mild} 家清淡`;
     return `<li class="${unlocked ? 'is-unlocked' : ''}">
-      <span class="badge-icon" aria-hidden="true">${badge.icon}</span>
+      <span class="badge-icon" aria-hidden="true">${svgIcon(badge.icon)}</span>
       <div><h3>${badge.title}</h3><p>${badge.rule}</p></div>
       <p class="badge-status">${unlocked ? '✓ 已解锁' : status}</p>
     </li>`;
@@ -1279,7 +1364,7 @@ function renderAchievements() {
   byId('area-list').innerHTML = areas.map((area) => {
     const complete = area.lit === area.total;
     return `<li class="${complete ? 'is-unlocked' : ''}">
-      <span class="badge-icon" aria-hidden="true">${complete ? '👑' : '📍'}</span>
+      <span class="badge-icon" aria-hidden="true">${svgIcon(complete ? 'crown' : 'pin')}</span>
       <div><h3>${escapeHtml(area.name)}${complete ? '制霸' : ''}</h3>
         <progress value="${area.lit}" max="${area.total}" aria-label="${escapeHtml(area.name)}点亮进度"></progress></div>
       <p class="badge-status">${complete ? '✓ 全部点亮' : `${area.lit} / ${area.total} 家`}</p>

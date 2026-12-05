@@ -19,12 +19,10 @@
         <span class="brand-mark"><span class="icon" aria-hidden="true">restaurant</span></span>
         <span>今天吃什么<span class="brand-dot">?</span></span>
       </a>
-      <a class="location-button" href="https://maps.apple.com/search?query=%E4%B8%8A%E6%B5%B7%E5%B8%82%E6%9D%A8%E6%B5%A6%E5%8C%BA%E6%B7%9E%E6%B2%AA%E8%B7%AF290%E5%8F%B7%E5%88%9B%E6%99%BA%E5%A4%A9%E5%9C%B0%E5%B9%BF%E5%9C%BA10%E5%8F%B7%E6%A5%BC" target="_blank"
-         rel="noopener noreferrer" title="上海市杨浦区淞沪路290号">
-        <span class="icon" aria-hidden="true">location_on</span>
+      <span class="location-button is-static">
+        <svg class="icon-svg pin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s7-6.2 7-11a7 7 0 1 0-14 0c0 4.8 7 11 7 11Z"/><circle cx="12" cy="10" r="2.6"/></svg>
         <span class="location-label">创智天地 10 号楼</span>
-        <span class="icon chevron" aria-hidden="true">arrow_outward</span>
-      </a>
+      </span>
     </div>
   </header>
 
@@ -53,6 +51,7 @@
         <div class="cravings-heading">
           <h2>今天想吃</h2>
           <p>按店名、主打菜和菜单匹配</p>
+          <button class="text-button cravings-edit" id="open-taste" type="button">设置偏好</button>
         </div>
         <fieldset class="taste-group">
           <legend>口味</legend>
@@ -302,19 +301,45 @@
     <ul id="favorites-list" role="list"></ul>
   </dialog>
 
-  <dialog id="menu-dialog" aria-labelledby="menu-title">
+  <dialog id="menu-dialog" aria-labelledby="menu-title" tabindex="-1">
     <header class="catalog-heading">
       <h2 id="menu-title"></h2>
       <form method="dialog"><button type="submit" class="secondary">关闭</button></form>
     </header>
     <div id="menu-content"></div>
     <footer class="menu-footer">
-      <p id="menu-selection" role="status"></p>
       <div class="menu-actions">
-        <button class="primary" type="submit" form="menu-form">保存选择</button>
         <span id="menu-directions"></span>
       </div>
     </footer>
+  </dialog>
+
+  <dialog id="taste-dialog" class="step-dialog" aria-labelledby="taste-title" tabindex="-1">
+    <header class="step-head">
+      <button class="step-back" type="button" data-step-close aria-label="返回">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5 8 12l7 7"/></svg>
+      </button>
+      <span class="step-progress"><i style="width:100%"></i></span>
+      <span class="step-count">1 / 1</span>
+    </header>
+    <h2 id="taste-title">口味与忌口</h2>
+    <div class="step-segmented" role="tablist" aria-label="偏好分类">
+      <button type="button" role="tab" aria-selected="true" data-taste-tab="flavor" id="tab-flavor">口味</button>
+      <button type="button" role="tab" aria-selected="false" data-taste-tab="ingredient" id="tab-ingredient">食材</button>
+    </div>
+    <label class="step-search">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg>
+      <span class="sr-only">搜索偏好</span>
+      <input id="taste-search" type="search" placeholder="搜索口味或食材" maxlength="40">
+    </label>
+    <label class="step-switch-row">
+      <span>只抽没吃过的店</span>
+      <span class="step-switch"><input id="taste-unvisited" type="checkbox" role="switch"><i></i></span>
+    </label>
+    <div class="taste-grid" id="taste-grid"></div>
+    <div class="step-actions">
+      <button class="step-primary" type="button" id="taste-done">完成</button>
+    </div>
   </dialog>
 
   <dialog id="duel-dialog" class="play-dialog" aria-labelledby="duel-title">
