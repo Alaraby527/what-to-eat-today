@@ -13,9 +13,19 @@ jobs:
       - name: fetch assets
         run: |
           mkdir -p .sync
-          curl -sL https://aka.doubaocdn.com/s/UeprTCBhLG -o app.js
-          curl -sL https://aka.doubaocdn.com/s/yu4L8dPElT -o styles.css
-          curl -sL https://aka.doubaocdn.com/s/AxoVeLVnnd -o index.html
+          get() {
+            url=$1; out=$2; want=$3
+            for i in $(seq 1 8); do
+              curl -sL --max-time 90 "$url" -o "$out" || true
+              got=$(sha256sum "$out" | awk '{print $1}')
+              if [ "$got" = "$want" ]; then echo "ok $out"; return 0; fi
+              echo "retry $out attempt $i (got $got)"; sleep 6
+            done
+            echo "FAILED $out"; exit 1
+          }
+          get https://aka.doubaocdn.com/s/UeprTCBhLG app.js d84051e3b94f24510088e5fd3723714d65f571340c544757bfbcb79cd6d03ec8
+          get https://aka.doubaocdn.com/s/yu4L8dPElT styles.css add7186ecd988300b6f4c7316671fdc8a02a1bea09b5cebd911d6bbedabf64aa
+          get https://aka.doubaocdn.com/s/AxoVeLVnnd index.html 7e6c7e85d6f6c0a12e5d049a8d71c4df95109fd1bbe64f95ff475efebd262c70
           sha256sum app.js styles.css index.html | tee .sync/hashes.txt
       - name: commit
         run: |
