@@ -1231,13 +1231,15 @@ function catalogRow(restaurant, included) {
         ${menuButton(restaurant, 'text-button')}
       </div>
     </div>
-    <button type="button" class="secondary catalog-pick ${included ? 'catalog-remove' : ''}" data-pick="${id}">
-      ${included ? '今天不抽' : '今天抽'}
+    <button type="button" class="secondary catalog-pick ${included ? 'is-included' : ''}" data-pick="${id}">
+      ${included ? '已选 ✓' : '选它'}
     </button>
   </article>`;
 }
 
 function renderCatalog() {
+  const quickAll = byId('quick-all');
+  if (quickAll) quickAll.textContent = allVisibleIncluded() ? '取消全选' : '全选';
   const pool = new Set(poolRestaurants().map((restaurant) => restaurant.id));
   const status = catalogStatus.value;
   const matches = matchingRestaurants(state.catalog, catalogSearch.value).filter((restaurant) => {
@@ -1370,7 +1372,13 @@ const quickLabels = {
   visited2: '吃过 2 次以上',
 };
 
+function allVisibleIncluded() {
+  const visible = state.catalog.filter((restaurant) => !state.hidden.has(restaurant.id));
+  return visible.length > 0 && visible.every((restaurant) => state.pool.get(restaurant.id)?.included);
+}
+
 function applyQuickPick(kind) {
+  if (kind === 'all' && allVisibleIncluded()) kind = 'none';
   const picked = quickPickTargets(kind);
   if (!picked.length && kind !== 'none') {
     byId('catalog-feedback').textContent = `名单里没有「${quickLabels[kind]}」的门店，今天的池没动。`;
@@ -1389,7 +1397,7 @@ function applyQuickPick(kind) {
   render();
   const count = targets.size;
   byId('catalog-feedback').textContent = kind === 'none'
-    ? '已清空，今天的抽签池里没有门店。'
+    ? '已取消全选，今天不抽任何门店。'
     : `已把「${quickLabels[kind]}」的 ${count} 家设为今天抽。`;
 }
 

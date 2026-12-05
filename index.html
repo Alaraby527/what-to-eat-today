@@ -7,10 +7,10 @@
   <meta name="description" content="从附近餐厅里随机抽一家，省掉纠结。">
   <title>今天吃什么？</title>
   <link rel="stylesheet" href="./assets/leaflet.css">
-  <link rel="stylesheet" href="./styles.css?v=v20">
-  <script src="./poi.js?v=v20" defer></script>
+  <link rel="stylesheet" href="./styles.css?v=v21">
+  <script src="./poi.js?v=v21" defer></script>
   <script src="./assets/leaflet.js" defer></script>
-  <script src="./app.js?v=v20" type="module"></script>
+  <script src="./app.js?v=v21" type="module"></script>
 </head>
 <body>
   <header class="site-header">
@@ -289,8 +289,7 @@
       </select>
     </div>
     <div class="catalog-quick" role="group" aria-label="快捷选择">
-      <button type="button" class="quick-chip" data-quick="all">全选</button>
-      <button type="button" class="quick-chip" data-quick="none">全不选</button>
+      <button type="button" class="quick-chip" id="quick-all" data-quick="all">全选</button>
       <button type="button" class="quick-chip" data-quick="favorites">已收藏</button>
       <button type="button" class="quick-chip" data-quick="unvisited">没吃过</button>
       <button type="button" class="quick-chip" data-quick="visited1">吃过 1 次</button>

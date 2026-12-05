@@ -1510,3 +1510,12 @@ body { background: var(--canvas); }
   .catalog-row a { font-size: 14px; line-height: 1.4; }
   .catalog-row p { font-size: 11.5px; }
 }
+
+/* v21 · 选店行内：选它 / 已选 切换，全选合成一个开关 */
+.catalog-pick.is-included {
+  background: var(--accent);
+  border-color: transparent;
+  color: var(--ink);
+  font-weight: 700;
+}
+.catalog-pick.is-included:hover { background: #ecc75c; border-color: transparent; }
