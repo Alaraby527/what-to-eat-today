@@ -1,0 +1,27 @@
+name: sync-site
+on:
+  push:
+    paths:
+      - '.sync/trigger.txt'
+permissions:
+  contents: write
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: pull build artifacts
+        run: |
+          mkdir -p .sync
+          curl -sSL https://aka.doubaocdn.com/s/i2ai7wAspM -o app.js
+          curl -sSL https://aka.doubaocdn.com/s/W58aJrLi8S -o styles.css
+          curl -sSL https://aka.doubaocdn.com/s/ogshc73n4k -o index.html
+          curl -sSL https://aka.doubaocdn.com/s/nrtlikUIVk -o poi.js
+          sha256sum app.js styles.css index.html poi.js | tee .sync/hashes.txt
+      - name: commit
+        run: |
+          git config user.name 'sync-bot'
+          git config user.email 'sync-bot@users.noreply.github.com'
+          git add app.js styles.css index.html poi.js .sync/hashes.txt
+          git commit -m 'sync site build v8: cuisine taste tags, inline amap key'
+          git push
