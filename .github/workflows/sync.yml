@@ -15,12 +15,12 @@ jobs:
           mkdir -p .sync
           curl -fsSL "https://aka.doubaocdn.com/s/IxfMKKgwKN" -o app.js
           curl -fsSL "https://aka.doubaocdn.com/s/9rkvW8rJUi" -o styles.css
-          curl -fsSL "https://aka.doubaocdn.com/s/e7uCtGDZ32" -o index.html
+          curl -fsSL "https://aka.doubaocdn.com/s/OiBKQFUerL" -o index.html
           sha256sum app.js styles.css index.html | tee .sync/hashes.txt
       - name: Commit and push
         run: |
           git config user.name "Alaraby"
           git config user.email "Alarabyyang@163.com"
           git add app.js styles.css index.html .sync/hashes.txt
-          git commit -m "chore: sync site build" || echo "nothing to commit"
+          git commit -m "chore: sync site build v6" || echo "nothing to commit"
           git push
