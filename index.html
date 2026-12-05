@@ -3,14 +3,14 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="theme-color" content="#17131e">
+  <meta name="theme-color" content="#f7f7f6">
   <meta name="description" content="随机抽一家附近人均 50 元以内的餐厅。">
   <title>今天吃什么？</title>
   <link rel="stylesheet" href="./assets/leaflet.css">
-  <link rel="stylesheet" href="./styles.css?v=poi-picker2">
-  <script src="./poi.js?v=poi-picker2" defer></script>
+  <link rel="stylesheet" href="./styles.css?v=v5">
+  <script src="./poi.js?v=v5" defer></script>
   <script src="./assets/leaflet.js" defer></script>
-  <script src="./app.js?v=poi-picker2" type="module"></script>
+  <script src="./app.js?v=v5" type="module"></script>
 </head>
 <body>
   <header class="site-header">
@@ -40,7 +40,7 @@
       </div>
 
       <section id="challenge-banner" class="challenge-banner" aria-label="今日挑战">
-        <span class="challenge-icon" aria-hidden="true">🎯</span>
+        <span class="svg-icon challenge-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="3.5"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/></svg></span>
         <div>
           <h2 id="challenge-title">今日挑战</h2>
           <p id="challenge-text"></p>
@@ -118,9 +118,9 @@
         <div class="featured-body"><h2>正在准备今天的签</h2></div>
       </section>
       <div class="play-modes" aria-label="多人玩法">
-        <button id="open-duel" class="secondary" type="button" aria-haspopup="dialog" disabled>🏆 淘汰赛</button>
-        <button id="open-vote" class="secondary" type="button" aria-haspopup="dialog" disabled>🗳️ 拼饭投票</button>
-        <button id="open-recap" class="secondary" type="button" aria-haspopup="dialog">📅 月度回顾</button>
+        <button id="open-duel" class="secondary" type="button" aria-haspopup="dialog" disabled><span class="svg-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 21h8M12 17v4"/><path d="M7 4h10v5a5 5 0 0 1-10 0V4Z"/><path d="M7 6H4.5A1.5 1.5 0 0 0 3 7.5C3 9.4 4.6 11 7 11M17 6h2.5A1.5 1.5 0 0 1 21 7.5C21 9.4 19.4 11 17 11"/></svg></span>淘汰赛</button>
+        <button id="open-vote" class="secondary" type="button" aria-haspopup="dialog" disabled><span class="svg-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="m9 12.5 2 2 4-4.5"/><path d="M9 7h6"/></svg></span>拼饭投票</button>
+        <button id="open-recap" class="secondary" type="button" aria-haspopup="dialog"><span class="svg-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg></span>月度回顾</button>
       </div>
       <p id="feedback" class="sr-only" role="status"></p>
       <p id="visit-feedback" class="visit-feedback" role="status"></p>
