@@ -1,0 +1,26 @@
+name: sync-site
+on:
+  push:
+    paths:
+      - '.sync/trigger.txt'
+permissions:
+  contents: write
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: pull build artifacts
+        run: |
+          mkdir -p .sync
+          curl -sSL https://aka.doubaocdn.com/s/xFwSwBFgQn -o app.js
+          curl -sSL https://aka.doubaocdn.com/s/Pay3JAbyZU -o styles.css
+          curl -sSL https://aka.doubaocdn.com/s/ZyPSMY74yB -o index.html
+          sha256sum app.js styles.css index.html | tee .sync/hashes.txt
+      - name: commit
+        run: |
+          git config user.name 'sync-bot'
+          git config user.email 'sync-bot@users.noreply.github.com'
+          git add app.js styles.css index.html .sync/hashes.txt
+          git commit -m 'sync site build v10: remove restaurant, fixed-height map list'
+          git push
