@@ -281,6 +281,15 @@ const state = {
   hasServer: false,
 };
 
+function uuid() {
+  if (crypto?.randomUUID) return crypto.randomUUID();
+  return 'id-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
+}
+
+function lastOf(items) {
+  return items[items.length - 1];
+}
+
 function visitId(restaurant) {
   return restaurant.destination.appleId || restaurant.id;
 }
@@ -447,9 +456,15 @@ function distanceLabel(meters) {
   return meters < 1000 ? meters + ' 米' : Number((meters / 1000).toFixed(2)) + ' 公里';
 }
 
+function secureLink(link) {
+  return String(link ?? '').replace(/^http:\/\//, 'https://');
+}
+
 function restaurantPhoto(restaurant, featured = false) {
   if (!restaurant.photo) return '';
-  const { url, thumbnail = url, alt } = restaurant.photo;
+  const { url: rawUrl, thumbnail: rawThumb = rawUrl, alt } = restaurant.photo;
+  const url = secureLink(rawUrl);
+  const thumbnail = secureLink(rawThumb);
   return `<img class="restaurant-photo ${featured ? 'featured-photo' : 'restaurant-thumbnail'}"
     ${featured && thumbnail !== url ? 'data-fallback="' + escapeHtml(thumbnail) + '"' : ''}
     src="${escapeHtml(featured ? url : thumbnail)}" alt="${featured ? escapeHtml(alt) : ''}"
@@ -557,7 +572,8 @@ function refreshDaily() {
 }
 
 function uniqueLocations(restaurants) {
-  return [...new Map(restaurants.toReversed().map((restaurant) => [visitId(restaurant), restaurant])).values()].reverse();
+  const ordered = [...restaurants].reverse();
+  return [...new Map(ordered.map((restaurant) => [visitId(restaurant), restaurant])).values()].reverse();
 }
 
 function cuisineProfile(restaurant) {
@@ -1299,7 +1315,7 @@ addForm.addEventListener('submit', (event) => {
     return;
   }
   const dish = addForm.elements.dish.value.trim();
-  const entry = { id: 'custom-' + crypto.randomUUID(), name, address, dish, subsidized: addForm.elements.subsidized.checked };
+  const entry = { id: 'custom-' + uuid(), name, address, dish, subsidized: addForm.elements.subsidized.checked };
   state.customRestaurants = [...state.customRestaurants, entry];
   try {
     localStorage.setItem(customStorage, JSON.stringify(state.customRestaurants));
@@ -1466,7 +1482,7 @@ function renderFavorites() {
     const saved = favorites.get(id);
     if (!saved || (!saved.menu && restaurant.menu)) favorites.set(id, restaurant);
   }
-  const shops = [...favorites.values()].sort((a, b) => state.visits.get(visitId(b)).at(-1) - state.visits.get(visitId(a)).at(-1));
+  const shops = [...favorites.values()].sort((a, b) => lastOf(state.visits.get(visitId(b))) - lastOf(state.visits.get(visitId(a))));
   byId('favorites-count').textContent = `${shops.length} 家喜欢的店`;
   byId('favorites-empty').hidden = shops.length > 0;
   byId('favorites-list').innerHTML = shops.map((restaurant) => `
@@ -1626,7 +1642,10 @@ function renderAchievements() {
   const panel = byId('map-achievements');
   if (!panel) return;
   const count = state.visits.size;
-  const current = achievementMilestones.findLast((milestone) => milestone.count <= count);
+  let current = null;
+  for (const milestone of achievementMilestones) {
+    if (milestone.count <= count) current = milestone;
+  }
   const next = achievementMilestones.find((milestone) => milestone.count > count);
   byId('achievement-title').textContent = current ? `称号 · ${current.title}` : '点亮成就';
   byId('achievement-next').textContent = next
@@ -1670,7 +1689,8 @@ function renderAchievements() {
 function renderMap() {
   if (!streetMap) openStreetMap();
   const scope = mapScope.value === 'pool' ? poolRestaurants() : state.catalog;
-  const locations = [...new Map(scope.toReversed().map((restaurant) => [visitId(restaurant), restaurant])).values()].reverse();
+  const orderedScope = [...scope].reverse();
+  const locations = [...new Map(orderedScope.map((restaurant) => [visitId(restaurant), restaurant])).values()].reverse();
   const lit = locations.filter(wasVisited).length;
   const progress = byId('map-progress');
   progress.max = Math.max(1, locations.length);
@@ -1684,7 +1704,7 @@ function renderMap() {
   const matches = matchingRestaurants(locations, mapSearch.value)
     .filter((restaurant) => status === 'all' || wasVisited(restaurant) === (status === 'visited'));
   if (status === 'visited') {
-    matches.sort((a, b) => state.visits.get(visitId(b)).at(-1) - state.visits.get(visitId(a)).at(-1));
+    matches.sort((a, b) => lastOf(state.visits.get(visitId(b))) - lastOf(state.visits.get(visitId(a))));
   }
   const visible = state.mapGroup ? matches.filter((restaurant) => state.mapGroup.has(visitId(restaurant))) : matches;
   const selected = visible.find((restaurant) => visitId(restaurant) === state.mapSelectedId);
@@ -1925,16 +1945,92 @@ new ResizeObserver(() => {
 window.addEventListener('hashchange', () => syncView(true));
 syncView();
 
+const nearbyCacheStorage = 'food-lottery-nearby-cache';
+
+function readNearbyCache() {
+  try {
+    const payload = JSON.parse(localStorage.getItem(nearbyCacheStorage));
+    return Array.isArray(payload?.catalog) && payload.catalog.length ? payload : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeNearbyCache(payload) {
+  try {
+    localStorage.setItem(nearbyCacheStorage, JSON.stringify({ ...payload, cachedAt: Date.now() }));
+  } catch {
+    // 存不下就算了，下次照常走网络。
+  }
+}
+
+async function requestNearby(url, timeout = 9000) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeout);
+  try {
+    const response = await fetch(url, { signal: controller.signal });
+    if (!response.ok) throw new Error('HTTP ' + response.status);
+    const payload = await response.json();
+    if (!Array.isArray(payload?.catalog) || payload.catalog.length === 0) throw new Error('Empty payload');
+    return payload;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// The Node server provides /api/nearby; the static GitHub Pages build ships nearby.json instead.
+// 每份源拉两次，第二次带时间戳绕开缓存里的坏响应。
+async function loadNearbyPayload() {
+  const sources = [];
+  if (!location.hostname.endsWith('github.io')) sources.push(new URL('./api/nearby', location.href).href);
+  const staticUrl = new URL('./nearby.json', import.meta.url).href;
+  sources.push(staticUrl, `${staticUrl}?retry=${Date.now()}`);
+  for (const url of sources) {
+    for (let attempt = 1; attempt <= 2; attempt += 1) {
+      try {
+        const payload = await requestNearby(url);
+        return { payload, fromServer: url.includes('/api/nearby') };
+      } catch {
+        if (attempt < 2) await wait(600);
+      }
+    }
+  }
+  return null;
+}
+
+function showLoadFailure() {
+  const body = featured.querySelector('.featured-body');
+  if (!body) return;
+  body.innerHTML = '<h2>门店没加载出来</h2><p class="featured-address">网络不太稳，点重试再拉一次。</p>';
+  const actions = document.createElement('div');
+  actions.className = 'featured-actions';
+  const retry = document.createElement('button');
+  retry.className = 'primary retry';
+  retry.type = 'button';
+  retry.textContent = '重试';
+  retry.addEventListener('click', async () => {
+    retry.disabled = true;
+    retry.textContent = '正在重试';
+    await loadRestaurants();
+  });
+  actions.append(retry);
+  body.append(actions);
+  byId('map-unvisited').textContent = '门店加载失败';
+  byId('map-retry').hidden = false;
+}
+
 async function loadRestaurants() {
   byId('map-retry').hidden = true;
   if (!state.origin) byId('map-unvisited').textContent = '正在加载门店';
+  const heading = featured.querySelector('h2');
+  if (heading && state.catalog.length === 0) heading.textContent = '正在加载附近门店';
+  featured.setAttribute('aria-busy', 'true');
   try {
-    // The Node server provides /api/nearby; the static GitHub Pages build ships nearby.json instead.
-    let response = await fetch(new URL('./api/nearby', location.href)).catch(() => null);
-    state.hasServer = Boolean(response?.ok);
-    if (!state.hasServer) response = await fetch(new URL('./nearby.json', import.meta.url));
-    if (!response.ok) throw new Error('Restaurant list unavailable');
-    const { origin, radius, source, restaurants, catalog, message, subsidyCheckedOn } = await response.json();
+    const loaded = await loadNearbyPayload();
+    state.hasServer = Boolean(loaded?.fromServer);
+    const payload = loaded?.payload ?? readNearbyCache();
+    if (!payload) throw new Error('Restaurant list unavailable');
+    const { origin, radius, source, restaurants = [], catalog, message, subsidyCheckedOn } = payload;
     Object.assign(state, { origin, radius, catalog: catalog || restaurants, subsidyCheckedOn });
     if (source === 'amap') {
       const listedNames = new Set(state.catalog.map((restaurant) => restaurant.name.replace(/[（）()]/g, '')));
@@ -1943,14 +2039,24 @@ async function loadRestaurants() {
         ...restaurants.filter((restaurant) => !listedNames.has(restaurant.name.replace(/[（）()]/g, ''))),
       ].sort((a, b) => (a.distance ?? Infinity) - (b.distance ?? Infinity));
     }
-    state.catalog = [...state.customRestaurants.toReversed().map(customRestaurant), ...state.catalog];
-    if (state.pool.size === 0) {
-      for (const restaurant of state.catalog) {
-        state.pool.set(restaurant.id, { price: null, included: true });
+    state.catalog = [...[...state.customRestaurants].reverse().map(customRestaurant), ...state.catalog];
+    writeNearbyCache({ origin, radius, source, restaurants, catalog: payload.catalog, message, subsidyCheckedOn });
+    // 下面两步出问题不该把整页拖垮：存不进就只在本页生效，徽章算错就不显示。
+    try {
+      if (state.pool.size === 0) {
+        for (const restaurant of state.catalog) {
+          state.pool.set(restaurant.id, { price: null, included: true });
+        }
+        savePool();
       }
-      savePool();
+    } catch {
+      // 池子写不进去也继续渲染。
     }
-    awardBadges();
+    try {
+      awardBadges();
+    } catch {
+      // 徽章是附属品。
+    }
     const note = source === 'amap'
       ? '门店来自 Apple 地图和高德地图 · 距离为直线距离'
       : '门店来自 Apple 地图 · 距离为直线距离';
@@ -1958,19 +2064,8 @@ async function loadRestaurants() {
     render();
     openVoteFromHash();
   } catch {
-    featured.querySelector('h2').textContent = '候选餐厅加载失败';
-    const retry = document.createElement('button');
-    retry.className = 'primary retry';
-    retry.type = 'button';
-    retry.textContent = '重试';
-    retry.addEventListener('click', async () => {
-      retry.disabled = true;
-      await loadRestaurants();
-    });
-    featured.querySelector('.featured-body').querySelector('.retry')?.remove();
-    featured.querySelector('.featured-body').append(retry);
-    byId('map-unvisited').textContent = '门店加载失败';
-    byId('map-retry').hidden = false;
+    if (state.catalog.length) feedback.textContent = '页面渲染出错了，刷新一下试试。';
+    else showLoadFailure();
   } finally {
     featured.setAttribute('aria-busy', 'false');
   }
@@ -2058,10 +2153,10 @@ byId('duel-restart').addEventListener('click', () => {
 function voterId() {
   try {
     let id = localStorage.getItem(voterStorage);
-    if (!id) localStorage.setItem(voterStorage, id = crypto.randomUUID());
+    if (!id) localStorage.setItem(voterStorage, id = uuid());
     return id;
   } catch {
-    return (voterId.memory ??= crypto.randomUUID());
+    return (voterId.memory ??= uuid());
   }
 }
 
