@@ -1,0 +1,38 @@
+name: Sync site files from CDN
+on:
+  push:
+    paths:
+      - '.sync/trigger.txt'
+permissions:
+  contents: write
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download and verify
+        run: |
+          set -euo pipefail
+          mkdir -p .sync
+          get() {
+            url="$1"; out="$2"; want="$3"
+            for i in $(seq 1 8); do
+              curl -fsSL --max-time 180 --retry 3 "$url" -o "$out.tmp" || { sleep 5; continue; }
+              got=$(sha256sum "$out.tmp" | awk '{print $1}')
+              if [ "$got" = "$want" ]; then mv "$out.tmp" "$out"; echo "ok $out"; return 0; fi
+              echo "hash mismatch $out: $got"; rm -f "$out.tmp"; sleep 5
+            done
+            echo "failed $out"; exit 1
+          }
+          get 'https://aka.doubaocdn.com/s/G1nldD1beV' app.js 487aaa89e044cb4bec02d6ed5bea8b8c50572358933dcff0c2a2a2351eb8caa8
+          get 'https://aka.doubaocdn.com/s/RpV2ayKXW0' index.html 6112286b164f9e6fd217a9fda9ef12e2ee8e8333254fb1dafad69e4db86b9e04
+          get 'https://aka.doubaocdn.com/s/PGqd3mCEeW' nearby.json 4615230963dd0dbaa97cce0f9a00a6904667bf4497e34c0f1cf35e935cceefb9
+          get 'https://aka.doubaocdn.com/s/pyLNh24MqE' nearby.media.json 90691e9f70073615d9fd410a5bb3fe10b6e3e963faa3cb2acdd193008eb90d0f
+          sha256sum app.js index.html nearby.json nearby.media.json | tee .sync/hashes.txt
+      - name: Commit
+        run: |
+          git config user.name 'sync-bot'
+          git config user.email 'sync-bot@users.noreply.github.com'
+          git add app.js index.html nearby.json nearby.media.json .sync/hashes.txt
+          git commit -m 'sync v24 files' || echo 'nothing to commit'
+          git push
