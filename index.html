@@ -7,10 +7,10 @@
   <meta name="description" content="从附近餐厅里随机抽一家，省掉纠结。">
   <title>今天吃什么？</title>
   <link rel="stylesheet" href="./assets/leaflet.css">
-  <link rel="stylesheet" href="./styles.css?v=v22">
-  <script src="./poi.js?v=v22" defer></script>
+  <link rel="stylesheet" href="./styles.css?v=v23">
+  <script src="./poi.js?v=v23" defer></script>
   <script src="./assets/leaflet.js" defer></script>
-  <script src="./app.js?v=v22" type="module"></script>
+  <script src="./app.js?v=v23" type="module"></script>
 </head>
 <body>
   <header class="site-header">
@@ -160,6 +160,7 @@
               <button id="map-reset-view" type="button" aria-label="查看全览" title="查看全览">⌂</button>
             </div>
             <a class="map-attribution" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap</a>
+            <p id="street-map-status" class="map-status" role="status">街区底图加载中…</p>
             <p id="street-map-error" role="status" hidden>街区底图加载失败 <button id="street-map-retry" type="button">重试</button></p>
           </div>
           <div class="map-legend">

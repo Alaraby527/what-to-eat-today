@@ -1,8 +1,8 @@
-import { createStreetMap, loadStreetMap, restaurantLatLng } from './streetmap.js';
+import { createStreetMap, drawStreetMap, clearStreetMap, fetchStreets, restaurantLatLng } from './streetmap.js?v=v23';
 import {
   maxDraws, maxVetoes, dayKey, loadDaily, saveDaily, challenges, todaysChallenge,
   loadCompletedChallenges, saveCompletedChallenge, streakStats, areaProgress, shuffle,
-} from './play.js';
+} from './play.js?v=v23';
 
 const byId = (id) => document.getElementById(id);
 const featured = byId('featured');
@@ -1571,14 +1571,51 @@ function renderMapMarkers(matches) {
   }).join('');
 }
 
+const streetsCacheStorage = 'food-lottery-streets-cache';
+
+function readStreetsCache() {
+  try {
+    const streets = JSON.parse(localStorage.getItem(streetsCacheStorage));
+    return streets?.layers ? streets : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeStreetsCache(streets) {
+  try {
+    localStorage.setItem(streetsCacheStorage, JSON.stringify(streets));
+  } catch {
+    // 底图存不下就每次重新拉。
+  }
+}
+
+// 有本地底图先画出来，再悄悄换成最新版本；没有就带着重试去拉。
 async function drawMapBase() {
   const error = byId('street-map-error');
+  const status = byId('street-map-status');
   error.hidden = true;
-  try {
-    await loadStreetMap(streetMap.map);
-  } catch {
-    error.hidden = false;
+  const cached = readStreetsCache();
+  if (cached) {
+    drawStreetMap(streetMap.map, cached);
+    status.hidden = true;
+  } else {
+    status.textContent = '街区底图加载中…';
+    status.hidden = false;
   }
+  for (let attempt = 1; attempt <= 2; attempt += 1) {
+    try {
+      const streets = await fetchStreets();
+      drawStreetMap(streetMap.map, streets);
+      writeStreetsCache(streets);
+      status.hidden = true;
+      return;
+    } catch {
+      if (attempt < 2) await wait(500);
+    }
+  }
+  status.hidden = true;
+  if (!cached) error.hidden = false;
 }
 
 function openStreetMap() {
@@ -1597,7 +1634,10 @@ function openStreetMap() {
   zoomIn.addEventListener('click', () => map.zoomIn(1, { animate: false }));
   zoomOut.addEventListener('click', () => map.zoomOut(1, { animate: false }));
   byId('map-reset-view').addEventListener('click', reset);
-  byId('street-map-retry').addEventListener('click', drawMapBase);
+  byId('street-map-retry').addEventListener('click', () => {
+    clearStreetMap(streetMap.map);
+    drawMapBase();
+  });
   refreshPins();
   drawMapBase();
 }

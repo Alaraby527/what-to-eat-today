@@ -32,14 +32,16 @@ export function restaurantLatLng(location) {
   return [lat, lng];
 }
 
-function drawStreets(map, streets) {
+const streetGroups = new WeakMap();
+
+function drawStreets(group, streets) {
   const { layers, labels } = streets;
   const area = (shapes, fillColor, color = fillColor) => L.polygon(shapes || [], {
     fillColor, fillOpacity: 1, color, weight: .65, interactive: false,
-  }).addTo(map);
+  }).addTo(group);
   const line = (paths, color, weight) => L.polyline(paths || [], {
     color, weight, opacity: 1, interactive: false,
-  }).addTo(map);
+  }).addTo(group);
   area(layers.campus, '#e9e7db');
   area(layers.green, '#d5e4c8', '#c5d9b9');
   area(layers.water, '#b5d4dc');
@@ -58,7 +60,7 @@ function drawStreets(map, streets) {
     L.marker(position, {
       icon: L.divIcon({ className: 'street-label-anchor', html: label, iconSize: [0, 0], iconAnchor: [0, 0] }),
       interactive: false, keyboard: false, zIndexOffset: kind === 'station' ? 100 : 0,
-    }).addTo(map);
+    }).addTo(group);
   }
 }
 
@@ -87,8 +89,31 @@ export function createStreetMap(element, origin, radius) {
   return { map, reset };
 }
 
-export async function loadStreetMap(map) {
-  const response = await fetch(new URL('./assets/streets.json', import.meta.url));
-  if (!response.ok) throw new Error('Street map unavailable');
-  drawStreets(map, await response.json());
+export function clearStreetMap(map) {
+  const group = streetGroups.get(map);
+  if (!group) return;
+  group.clearLayers();
+  map.removeLayer(group);
+  streetGroups.delete(map);
+}
+
+export function drawStreetMap(map, streets) {
+  clearStreetMap(map);
+  const group = L.layerGroup().addTo(map);
+  streetGroups.set(map, group);
+  drawStreets(group, streets);
+}
+
+export async function fetchStreets(timeout = 12000) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeout);
+  try {
+    const response = await fetch(new URL('./assets/streets.json', import.meta.url), { signal: controller.signal });
+    if (!response.ok) throw new Error('Street map unavailable');
+    const streets = await response.json();
+    if (!streets?.layers) throw new Error('Empty street map');
+    return streets;
+  } finally {
+    clearTimeout(timer);
+  }
 }

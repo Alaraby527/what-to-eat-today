@@ -1519,3 +1519,17 @@ body { background: var(--canvas); }
   font-weight: 700;
 }
 .catalog-pick.is-included:hover { background: #ecc75c; border-color: transparent; }
+
+/* v23：底图加载态，别让人对着一块灰板等 */
+#street-map-status { left: 10px; bottom: 25px; }
+.map-status, #street-map-error {
+  position: absolute;
+  z-index: 800;
+  padding: 6px 10px;
+  border-radius: 999px;
+  color: var(--ink);
+  background: rgba(255, 255, 255, .94);
+  font-size: 12px;
+  line-height: 1.3;
+}
+#street-map-error button { margin-left: 4px; color: var(--ink); font: inherit; font-weight: 700; background: none; border: 0; text-decoration: underline; cursor: pointer; }
