@@ -1,0 +1,38 @@
+name: Sync site files from CDN
+on:
+  push:
+    paths:
+      - '.sync/trigger.txt'
+permissions:
+  contents: write
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download and verify
+        run: |
+          set -euo pipefail
+          mkdir -p .sync
+          get() {
+            url="$1"; out="$2"; want="$3"
+            for i in $(seq 1 8); do
+              curl -fsSL --max-time 120 --retry 3 "$url" -o "$out.tmp" || { sleep 5; continue; }
+              got=$(sha256sum "$out.tmp" | awk '{print $1}')
+              if [ "$got" = "$want" ]; then mv "$out.tmp" "$out"; echo "ok $out"; return 0; fi
+              echo "hash mismatch $out: $got"; rm -f "$out.tmp"; sleep 5
+            done
+            echo "failed $out"; exit 1
+          }
+          get 'https://aka.doubaocdn.com/s/1TEEJAUh4c' app.js a48263d1ec0725d34040be355108324d5704dd5db9be9ad74aa7b10ade437066
+          get 'https://aka.doubaocdn.com/s/MAQJj5WeBK' index.html 02fb4b87a628ad9c15ea0907dbff7324aab61ffa97c533975dc7afb23bd335c3
+          get 'https://aka.doubaocdn.com/s/1XmbTKr6Jc' styles.css 8114aa167c602fcc5d968ef31243ce107258d089e5d711b24e5c66f984d9a37c
+          get 'https://aka.doubaocdn.com/s/4Ruw9V5SLy' streetmap.js 2b16fd0b9852a463ef7da6bedea2b03fed886113a6e82f61f0ec6b7ea98aa2e0
+          sha256sum app.js index.html styles.css streetmap.js | tee .sync/hashes.txt
+      - name: Commit
+        run: |
+          git config user.name 'sync-bot'
+          git config user.email 'sync-bot@users.noreply.github.com'
+          git add app.js index.html styles.css streetmap.js .sync/hashes.txt
+          git commit -m 'sync v23 files' || echo 'nothing to commit'
+          git push
