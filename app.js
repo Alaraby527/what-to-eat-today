@@ -1,8 +1,8 @@
-import { createStreetMap, drawStreetMap, clearStreetMap, fetchStreets, restaurantLatLng } from './streetmap.js?v=v23';
+import { createStreetMap, drawStreetMap, clearStreetMap, fetchStreets, restaurantLatLng } from './streetmap.js?v=v24';
 import {
   maxDraws, maxVetoes, dayKey, loadDaily, saveDaily, challenges, todaysChallenge,
   loadCompletedChallenges, saveCompletedChallenge, streakStats, areaProgress, shuffle,
-} from './play.js?v=v23';
+} from './play.js?v=v24';
 
 const byId = (id) => document.getElementById(id);
 const featured = byId('featured');
@@ -1629,8 +1629,17 @@ function openStreetMap() {
     zoomIn.disabled = map.getZoom() >= map.getMaxZoom();
     zoomOut.disabled = map.getZoom() <= map.getMinZoom();
   }
-  map.on('movestart', () => { mapMarkers.hidden = true; });
-  map.on('moveend', refreshPins);
+  let pinsTimer = 0;
+  map.on('movestart', () => {
+    mapMarkers.hidden = true;
+    clearTimeout(pinsTimer);
+    // 手指滑动被打断时 moveend 可能不触发，兜底把标记放回来
+    pinsTimer = setTimeout(refreshPins, 1500);
+  });
+  map.on('moveend zoomend', () => {
+    clearTimeout(pinsTimer);
+    refreshPins();
+  });
   zoomIn.addEventListener('click', () => map.zoomIn(1, { animate: false }));
   zoomOut.addEventListener('click', () => map.zoomOut(1, { animate: false }));
   byId('map-reset-view').addEventListener('click', reset);
@@ -1985,36 +1994,78 @@ new ResizeObserver(() => {
 window.addEventListener('hashchange', () => syncView(true));
 syncView();
 
-const nearbyCacheStorage = 'food-lottery-nearby-cache';
+const nearbyCacheStorage = 'food-lottery-nearby-cache-v2';
+const mediaCacheStorage = 'food-lottery-nearby-media-v1';
 
-function readNearbyCache() {
+function readJsonCache(key, valid) {
   try {
-    const payload = JSON.parse(localStorage.getItem(nearbyCacheStorage));
-    return Array.isArray(payload?.catalog) && payload.catalog.length ? payload : null;
+    const value = JSON.parse(localStorage.getItem(key));
+    return value && valid(value) ? value : null;
   } catch {
     return null;
   }
 }
 
-function writeNearbyCache(payload) {
+function writeJsonCache(key, value) {
   try {
-    localStorage.setItem(nearbyCacheStorage, JSON.stringify({ ...payload, cachedAt: Date.now() }));
+    localStorage.setItem(key, JSON.stringify(value));
   } catch {
     // 存不下就算了，下次照常走网络。
   }
 }
 
-async function requestNearby(url, timeout = 9000) {
+function readNearbyCache() {
+  return readJsonCache(nearbyCacheStorage, (payload) => Array.isArray(payload?.catalog) && payload.catalog.length > 0);
+}
+
+function writeNearbyCache(payload) {
+  writeJsonCache(nearbyCacheStorage, { ...payload, cachedAt: Date.now() });
+}
+
+async function requestJson(url, validate, timeout = 9000) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeout);
   try {
     const response = await fetch(url, { signal: controller.signal });
     if (!response.ok) throw new Error('HTTP ' + response.status);
     const payload = await response.json();
-    if (!Array.isArray(payload?.catalog) || payload.catalog.length === 0) throw new Error('Empty payload');
+    if (!validate(payload)) throw new Error('Empty payload');
     return payload;
   } finally {
     clearTimeout(timer);
+  }
+}
+
+async function requestNearby(url, timeout = 9000) {
+  return requestJson(url, (payload) => Array.isArray(payload?.catalog) && payload.catalog.length > 0, timeout);
+}
+
+// 图片、菜单、外链单独放一个文件，首屏只拉名单，先把 505 家渲染出来。
+function applyMedia(media) {
+  let merged = 0;
+  for (const restaurant of state.catalog) {
+    const bag = media[restaurant.id];
+    if (!bag) continue;
+    if (bag.photo) restaurant.photo = bag.photo;
+    if (bag.priceSource) restaurant.priceSource = bag.priceSource;
+    if (bag.menu) restaurant.menu = bag.menu;
+    merged += 1;
+  }
+  if (!merged) return false;
+  if (!state.drawing) render();
+  if (favoritesDialog?.open) renderFavorites();
+  return true;
+}
+
+async function loadMedia() {
+  const cached = readJsonCache(mediaCacheStorage, (media) => media && typeof media === 'object' && Object.keys(media).length > 0);
+  if (cached && applyMedia(cached)) return;
+  try {
+    const media = await requestJson(new URL('./nearby.media.json', import.meta.url).href, (value) => value && typeof value === 'object');
+    writeJsonCache(mediaCacheStorage, media);
+    applyMedia(media);
+  } catch {
+    // 图片加载失败不影响抽签和地图。
   }
 }
 
@@ -2103,6 +2154,7 @@ async function loadRestaurants() {
     byId('source-note').textContent = [message, note, '晚餐餐补来自 iWork 消费地图', '步行路线由 Apple 地图提供'].filter(Boolean).join(' · ');
     render();
     openVoteFromHash();
+    loadMedia();
   } catch {
     if (state.catalog.length) feedback.textContent = '页面渲染出错了，刷新一下试试。';
     else showLoadFailure();
