@@ -1533,3 +1533,31 @@ body { background: var(--canvas); }
   line-height: 1.3;
 }
 #street-map-error button { margin-left: 4px; color: var(--ink); font: inherit; font-weight: 700; background: none; border: 0; text-decoration: underline; cursor: pointer; }
+
+/* v25：矢量底图（MapLibre）。离线或无 WebGL 时退回 Leaflet 街区快照。 */
+#vector-map { position: absolute; inset: 0; background: #f1ede4; }
+.map-board.is-vector #street-map, .map-board.is-vector #map-markers, .map-board.is-vector .map-attribution,
+.map-board.is-vector #street-map-status, .map-board.is-vector #street-map-error { display: none; }
+.map-board.is-vector { aspect-ratio: 1.05; }
+.vector-origin { position: relative; width: 16px; height: 16px; pointer-events: none; }
+.vector-origin::before, .vector-origin::after { content: ''; position: absolute; inset: 0; border-radius: 50%; }
+.vector-origin::before { z-index: 1; border: 2.5px solid #ffffff; background: var(--ink); box-shadow: 0 2px 8px rgba(28, 28, 26, .35); }
+.vector-origin::after { background: rgba(240, 207, 109, .55); animation: vector-pulse 2.6s ease-out infinite; }
+.vector-origin span { position: absolute; z-index: 2; bottom: 22px; left: 50%; transform: translateX(-50%); padding: 4px 9px; border-radius: 999px; color: #ffffff; background: var(--ink); box-shadow: 0 3px 10px rgba(28, 28, 26, .2); font: 600 11px 'PingFang SC', system-ui, sans-serif; white-space: nowrap; }
+.lit-pulse { width: 18px; height: 18px; border-radius: 50%; border: 2.5px solid #e3b341; pointer-events: none; animation: vector-pulse 1.4s ease-out 2 forwards; }
+@keyframes vector-pulse { from { transform: scale(1); opacity: 1; } to { transform: scale(5); opacity: 0; } }
+.map-board .maplibregl-ctrl-attrib { background: rgba(255, 255, 255, .9) !important; color: var(--muted); font-size: 10px; }
+.map-board .maplibregl-ctrl-attrib a { color: var(--muted); }
+.map-board .maplibregl-ctrl-scale { color: var(--muted); background: rgba(255, 255, 255, .85); border-color: var(--border-strong); }
+.shop-popup .maplibregl-popup-content { padding: 12px 14px; border: 1px solid var(--border); border-radius: 16px; color: var(--ink); background: #ffffff; box-shadow: 0 10px 28px rgba(28, 28, 26, .14); font-family: inherit; }
+.shop-popup .maplibregl-popup-close-button { color: var(--muted); font-size: 18px; padding: 2px 7px; }
+.shop-pop h3 { margin: 6px 20px 3px 0; font-size: 15px; font-weight: 600; line-height: 1.3; }
+.shop-pop p { color: var(--muted); font-size: 12px; }
+.shop-pop-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.shop-pop-actions .primary, .shop-pop-actions .secondary { min-height: 34px; padding-inline: 12px; font-size: 12px; }
+.primary.go-explore { color: #ffffff; background: var(--ink); }
+.primary.go-explore:hover { background: #33322f; }
+.primary.go-revisit { color: var(--ink); background: var(--accent); }
+.primary.go-revisit:hover { background: #ecc75c; }
+.map-legend .legend-ring { width: 14px; height: 8px; border: 1.5px dashed var(--ink); border-radius: 99px; background: none; }
+@media (prefers-reduced-motion: reduce) { .vector-origin::after, .lit-pulse { animation: none; } }

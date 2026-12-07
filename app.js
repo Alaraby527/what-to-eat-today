@@ -1,8 +1,9 @@
-import { createStreetMap, drawStreetMap, clearStreetMap, fetchStreets, restaurantLatLng } from './streetmap.js?v=v24';
+import { createStreetMap, drawStreetMap, clearStreetMap, fetchStreets, restaurantLatLng } from './streetmap.js?v=v27';
+import { createVectorMap, vectorMapAvailable } from './vectormap.js?v=v27';
 import {
   maxDraws, maxVetoes, dayKey, loadDaily, saveDaily, challenges, todaysChallenge,
   loadCompletedChallenges, saveCompletedChallenge, streakStats, areaProgress, shuffle,
-} from './play.js?v=v24';
+} from './play.js?v=v27';
 
 const byId = (id) => document.getElementById(id);
 const featured = byId('featured');
@@ -55,6 +56,7 @@ const reviewOptions = [...reviewDialog.querySelectorAll('[data-review-field]')];
 let streetMap;
 let mapMatches = [];
 let centerMapSelection = false;
+let mapLitIds = null;
 let reviewRestaurant;
 let reviewReturnFocus;
 const visitPrefix = 'food-lottery-visit:';
@@ -322,7 +324,7 @@ function badgeProgress() {
     const id = visitId(restaurant);
     if (!state.visits.has(id) || countedStores.has(id)) continue;
     const text = [restaurant.name.split(/[（(]/, 1)[0], restaurant.dish, restaurant.category].filter(Boolean).join(' ');
-    const cuisine = cuisinePatterns.findIndex((pattern) => pattern.test(text));
+    const cuisine = cuisineProfiles.findIndex((profile) => profile.test.test(text));
     if (cuisine < 0) continue;
     countedStores.add(id);
     cuisines.add(cuisine);
@@ -1516,8 +1518,25 @@ function mapPoint(restaurant) {
   return point;
 }
 
+const vectorIcon = { dessert: 'cafe', sandwich: 'fast_food' };
+
+function renderVectorShops(matches) {
+  streetMap.setShops(matches.filter((restaurant) => restaurant.destination.location).map((restaurant) => {
+    const [lat, lng] = restaurantLatLng(restaurant.destination.location);
+    const id = visitId(restaurant);
+    return { type: 'Feature', geometry: { type: 'Point', coordinates: [lng, lat] }, properties: {
+      id, name: restaurant.name.split(/[（(]/, 1)[0], lit: wasVisited(restaurant), selected: id === state.mapSelectedId,
+      icon: vectorIcon[coverTone(restaurant.dish || restaurant.category || restaurant.name)] ?? 'restaurant',
+    } };
+  }));
+}
+
 function renderMapMarkers(matches) {
   if (!streetMap || foodMap.hidden) return;
+  if (streetMap.vector) {
+    renderVectorShops(matches);
+    return;
+  }
   const grid = new Map();
   let selectedPoint;
   for (const restaurant of matches) {
@@ -1618,16 +1637,63 @@ async function drawMapBase() {
   if (!cached) error.hidden = false;
 }
 
+const zoomInButton = byId('map-zoom-in');
+const zoomOutButton = byId('map-zoom-out');
+
+function openVectorMap() {
+  const element = byId('vector-map');
+  element.hidden = false;
+  mapBoard.classList.add('is-vector');
+  mapBoard.setAttribute('aria-label', '五角场附近门店地图，可拖动、缩放和旋转');
+  streetMap = createVectorMap(element, state.origin, state.radius, {
+    onSelect(id) {
+      state.mapGroup = null;
+      state.mapLimit = mapPageSize;
+      selectMapRestaurant(id);
+    },
+    onGroup(ids) {
+      state.mapSelectedId = null;
+      state.mapGroup = new Set(ids);
+      state.mapLimit = mapPageSize;
+      renderMap();
+    },
+    onZoom(atMin, atMax) {
+      zoomOutButton.disabled = atMin;
+      zoomInButton.disabled = atMax;
+    },
+    onFail() {
+      // 在线瓦片或 WebGL 不可用时，换回项目自带的街区快照。
+      element.hidden = true;
+      mapBoard.classList.remove('is-vector');
+      mapBoard.setAttribute('aria-label', '五角场附近门店地图，北向上');
+      openLeafletMap();
+      renderMap();
+    },
+  });
+}
+
 function openStreetMap() {
+  if (vectorMapAvailable()) {
+    try {
+      openVectorMap();
+      return;
+    } catch (error) {
+      console.warn('vector map', error);
+      byId('vector-map').hidden = true;
+      mapBoard.classList.remove('is-vector');
+    }
+  }
+  openLeafletMap();
+}
+
+function openLeafletMap() {
   streetMap = createStreetMap(byId('street-map'), state.origin, state.radius);
-  const { map, reset } = streetMap;
-  const zoomIn = byId('map-zoom-in');
-  const zoomOut = byId('map-zoom-out');
+  const { map } = streetMap;
   function refreshPins() {
     mapMarkers.hidden = false;
     renderMapMarkers(mapMatches);
-    zoomIn.disabled = map.getZoom() >= map.getMaxZoom();
-    zoomOut.disabled = map.getZoom() <= map.getMinZoom();
+    zoomInButton.disabled = map.getZoom() >= map.getMaxZoom();
+    zoomOutButton.disabled = map.getZoom() <= map.getMinZoom();
   }
   let pinsTimer = 0;
   map.on('movestart', () => {
@@ -1640,15 +1706,44 @@ function openStreetMap() {
     clearTimeout(pinsTimer);
     refreshPins();
   });
-  zoomIn.addEventListener('click', () => map.zoomIn(1, { animate: false }));
-  zoomOut.addEventListener('click', () => map.zoomOut(1, { animate: false }));
-  byId('map-reset-view').addEventListener('click', reset);
-  byId('street-map-retry').addEventListener('click', () => {
-    clearStreetMap(streetMap.map);
-    drawMapBase();
-  });
   refreshPins();
   drawMapBase();
+}
+
+zoomInButton.addEventListener('click', () => {
+  if (streetMap?.vector) streetMap.zoomIn();
+  else streetMap?.map.zoomIn(1, { animate: false });
+});
+zoomOutButton.addEventListener('click', () => {
+  if (streetMap?.vector) streetMap.zoomOut();
+  else streetMap?.map.zoomOut(1, { animate: false });
+});
+byId('map-reset-view').addEventListener('click', () => streetMap?.reset());
+byId('street-map-retry').addEventListener('click', () => {
+  if (streetMap?.vector) return;
+  clearStreetMap(streetMap.map);
+  drawMapBase();
+});
+
+// 待探索的店给「去探索」，已点亮的店给「宠幸旧爱」，都直接打开步行导航。
+function goAction(restaurant, className = 'primary') {
+  const visited = wasVisited(restaurant);
+  return directionsLink(restaurant, {
+    label: visited ? '宠幸旧爱' : '去探索',
+    className: className + (visited ? ' go-revisit' : ' go-explore'),
+  });
+}
+
+function mapPopup(restaurant) {
+  const visited = wasVisited(restaurant);
+  const facts = [restaurant.dish, restaurant.price != null ? '人均 ¥' + restaurant.price : '',
+    restaurant.distance != null ? distanceLabel(restaurant.distance) : ''].filter(Boolean).join(' · ');
+  return `<div class="shop-pop">
+    <span class="visit-label${visited ? ' is-lit' : ''}">${visited ? '已点亮 · ' + visitCountLabel(restaurant) : '待探索'}</span>
+    <h3>${escapeHtml(restaurant.name)}</h3>
+    ${facts ? `<p>${escapeHtml(facts)}</p>` : ''}
+    <div class="shop-pop-actions">${goAction(restaurant)}${menuButton(restaurant, 'secondary')}</div>
+  </div>`;
 }
 
 function restaurantVisitLabel(restaurant) {
@@ -1679,10 +1774,10 @@ function renderMapDetail(restaurant) {
       restaurant.destination.location ? '' : '暂无地图坐标',
     ].filter(Boolean).join(' · ')}</p>
     <div class="map-detail-actions">
+      ${goAction(restaurant)}
+      ${menuButton(restaurant, 'secondary')}
       ${visitedAction(restaurant, true)}
       ${time ? repeatVisitButton(restaurant) : ''}
-      ${menuButton(restaurant, 'secondary')}
-      ${directionsLink(restaurant)}
     </div>
     ${reviewControls(restaurant)}`;
 }
@@ -1741,6 +1836,16 @@ function renderMap() {
   const orderedScope = [...scope].reverse();
   const locations = [...new Map(orderedScope.map((restaurant) => [visitId(restaurant), restaurant])).values()].reverse();
   const lit = locations.filter(wasVisited).length;
+  if (streetMap.vector) {
+    const litShops = uniqueLocations(state.catalog).filter((restaurant) => wasVisited(restaurant) && restaurant.destination.location);
+    const litIds = new Set(litShops.map(visitId));
+    if (mapLitIds && !reducedMotion.matches) {
+      streetMap.pulse(litShops.filter((restaurant) => !mapLitIds.has(visitId(restaurant)))
+        .map((restaurant) => restaurantLatLng(restaurant.destination.location)));
+    }
+    mapLitIds = litIds;
+    streetMap.setFog(litShops.map((restaurant) => restaurantLatLng(restaurant.destination.location)));
+  }
   const progress = byId('map-progress');
   progress.max = Math.max(1, locations.length);
   progress.value = lit;
@@ -1762,12 +1867,16 @@ function renderMap() {
   if (centerMapSelection) {
     centerMapSelection = false;
     const location = selected?.destination.location;
-    if (location) {
+    if (location && streetMap.vector) {
+      streetMap.focus(restaurantLatLng(location));
+      streetMap.popup(restaurantLatLng(location), mapPopup(selected), visitId(selected));
+    } else if (location) {
       const { map } = streetMap;
       map.setView(restaurantLatLng(location), Math.max(16.5, map.getZoom()), { animate: false });
     }
   }
   renderMapMarkers(mapMatches);
+  if (selected && streetMap.vector) streetMap.refreshPopup(visitId(selected), mapPopup(selected));
   renderMapDetail(selected);
   byId('map-clear-group').hidden = !state.mapGroup;
   byId('map-list-title').textContent = state.mapGroup ? '这组门店' : '附近门店';
@@ -1787,13 +1896,18 @@ function renderMap() {
   }).join('') : '<p class="list-message">没有符合当前筛选的门店。</p>';
 }
 
+function resizeStreetMap() {
+  if (streetMap.vector) streetMap.resize();
+  else streetMap.map.invalidateSize({ pan: false });
+}
+
 function syncView(focusHeading = false) {
   const showMap = location.hash === '#food-map';
   foodMap.hidden = !showMap;
   byId('draw-view').hidden = showMap;
   byId('draw-nav').setAttribute('aria-current', showMap ? 'false' : 'page');
   byId('map-nav').setAttribute('aria-current', showMap ? 'page' : 'false');
-  if (showMap && streetMap) streetMap.map.invalidateSize({ pan: false });
+  if (showMap && streetMap) resizeStreetMap();
   if (state.origin) render();
   if (focusHeading) {
     window.scrollTo(0, 0);
@@ -1989,7 +2103,7 @@ for (const control of [mapSearch, mapScope, mapFilter]) {
 }
 
 new ResizeObserver(() => {
-  if (!foodMap.hidden && streetMap) streetMap.map.invalidateSize({ pan: false });
+  if (!foodMap.hidden && streetMap) resizeStreetMap();
 }).observe(mapBoard);
 window.addEventListener('hashchange', () => syncView(true));
 syncView();

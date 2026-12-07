@@ -7,10 +7,12 @@
   <meta name="description" content="从附近餐厅里随机抽一家，省掉纠结。">
   <title>今天吃什么？</title>
   <link rel="stylesheet" href="./assets/leaflet.css">
-  <link rel="stylesheet" href="./styles.css?v=v24">
-  <script src="./poi.js?v=v24" defer></script>
+  <link rel="stylesheet" href="./assets/maplibre-gl.css">
+  <link rel="stylesheet" href="./styles.css?v=v27">
+  <script src="./poi.js?v=v27" defer></script>
   <script src="./assets/leaflet.js" defer></script>
-  <script src="./app.js?v=v24" type="module"></script>
+  <script src="./assets/maplibre-gl.js" defer></script>
+  <script src="./app.js?v=v27" type="module"></script>
 </head>
 <body>
   <header class="site-header">
@@ -151,6 +153,7 @@
       <div class="map-layout">
         <div class="map-panel">
           <div id="map-board" class="map-board" role="group" aria-label="五角场附近门店地图，北向上">
+            <div id="vector-map" hidden></div>
             <div id="street-map" aria-label="街区地图，可拖动或用方向键移动"></div>
             <div id="map-markers"></div>
             <span class="map-area-label">上海 · 五角场</span>
@@ -167,6 +170,7 @@
             <span><i class="legend-origin"></i>创智天地 10 号楼</span>
             <span><i class="legend-lit"></i>已点亮</span>
             <span><i class="legend-new"></i>待探索</span>
+            <span><i class="legend-ring"></i>500 m / 1.5 km 范围</span>
           </div>
         </div>
         <div class="map-sidebar">
